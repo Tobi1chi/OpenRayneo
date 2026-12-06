@@ -86,6 +86,22 @@ dsh plugin --profile web add "$HOME/.dsh/dsh-go/plugins/openrayneo-dsh"
 - 手机“记录 → 记录日程”打开已结束记录，“导出WAV”保留原通道；当前正在录制的那条先停止并等待收尾。文件名不用于判断native／实时／全天来源。
 - 实际声纹仍有漏认与单人误分组，当前基准和下一步见 [未解决问题](../.arch/ground_truth.md#当前实现与未解决问题)。
 
+## Linux 原生无头桥接（`openrayneo-linux`）
+
+Linux 原生守护进程位于 `linux/`（Rust），基于 BlueZ 纯 BLE GATT（`514 B` 分块、非特权 L2CAP ATT `CID=4` 唤醒 LE 链路、无需 Classic RFCOMM 或系统绑定）与 PipeWire 用户态虚拟麦克风（`openrayneo.channel1` 骨传导 / `openrayneo.channel2` 环境声），复用与 Mac 一致的 `127.0.0.1:8765` Bearer API。已在 Ubuntu（BlueZ 5.85、PipeWire 1.6.2、`libopus.so.0`）与实体 RayNeo iO（`Strix OS 1.0.5.12`）验证 BLE 认证、`0x15` HUD 通知与 `0x17` 48 kHz 虚拟麦克风录音。
+
+```sh
+sudo apt install -y libpipewire-0.3-dev libclang-dev libdbus-1-dev libopus0 wl-clipboard ydotool
+cd linux && cargo build --release
+install -Dm755 target/release/openrayneo-linux ~/.local/bin/openrayneo-linux
+install -Dm644 systemd/openrayneo-linux.service ~/.config/systemd/user/openrayneo-linux.service
+systemctl --user daemon-reload && systemctl --user enable --now openrayneo-linux
+```
+
+- 令牌自动以 `0600` 写入 `~/.config/openrayneo/token`（或 `$XDG_CONFIG_HOME/openrayneo/token`）。`GET /health` 额外返回 `dataChannelReady` 与 `transport: "ble"`（纯 BLE 模式下 `rfcommConnected` 如实为 `false`）。
+- 切换到 Mac 使用前调用 `POST /v1/device/recovery/suspend` 暂停 Linux 自动重连；桌面通知脚本 `linux/contrib/desktop-glue/rayneo_notify.py` 支持本地 `8765` 断开时自动回退至 Mac 反向 SSH 隧道（`ssh -N -R 8766:127.0.0.1:8765 <ubuntu-host>`，设置 `OPENRAYNEO_FALLBACK_URL=http://127.0.0.1:8766` 与 `0600` 权限的 `~/.config/openrayneo/fallback_token`）。
+- 语音听写脚本 `linux/contrib/desktop-glue/rayneo_dictate.py` 支持 GNOME 自定义快捷键（`--toggle-ptt`）与 250 ms 表冠 `0x0d` 轮询（`--daemon`），通过 PipeWire `openrayneo.channel1`、本地 GPU `faster-whisper` 与 `wl-copy`/`ydotool` 上屏；`ydotool` 权限与钩子示例见脚本 `--help` 与 `linux/contrib/desktop-glue/hooks/`。
+
 ## 数据与远端开发
 
 手机加密记录与Keystore、Mac Application Support／Keychain均为用户数据，清构建产物时保留。原始APK／固件／反编译与当前诊断证据在已忽略的 `analysis/`，不作为发布资源。
