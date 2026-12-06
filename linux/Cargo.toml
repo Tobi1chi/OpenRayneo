@@ -9,6 +9,9 @@ description = "Native headless Linux bridge for RayNeo iO smart glasses"
 name = "openrayneo_linux"
 path = "src/lib.rs"
 
+[[bin]]
+name = "openrayneo-linux"
+path = "src/main.rs"
 
 [dependencies]
 async-trait = "0.1"

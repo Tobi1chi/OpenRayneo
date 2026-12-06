@@ -1,0 +1,18 @@
+# OpenRayneo Linux bridge (systemd user unit).
+# Install: cp openrayneo-linux ~/.local/bin/ && cp this file ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now openrayneo-linux
+[Unit]
+Description=OpenRayneo Linux bridge for RayNeo iO glasses
+After=bluetooth.target pipewire.service
+Wants=pipewire.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/openrayneo-linux
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target
