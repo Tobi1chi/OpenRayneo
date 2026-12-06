@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python ~/Projects/OpenRayneo/linux/contrib/desktop-glue/rayneo_notify.py --hook codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
