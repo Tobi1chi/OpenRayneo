@@ -131,11 +131,29 @@ GUI 根据 `NSApp.isActive` 同步，而不是仅看窗口可见；headless 默�
 | `0x15` | 通知 | 通知状态、MAP 请求/状态 |
 | `0x16` | 日程/待办 | 批量、查询、状态变化 |
 | `0x17` | 实时提示 | 独立持续音频/提示显示会话 |
+| `0x20` | 眼镜原生导航 | 官方 Android 1.0.25（511）大陆高德路径，静态还原、OpenRayneo 不接入，见下文 |
 
-只有 SDK 枚举的 `0x01/02/03/04/07/08/0a/0c/18/20`，不能据名称宣称可用。
-目前未恢复眼镜应用安装、独立动作键、陀螺校准、低声设置、摄像/媒体流、Widget、心跳或导航完整合同。
+只有 SDK 枚举的 `0x01/02/03/04/07/08/0a/0c/18`，不能据名称宣称可用。
+目前未恢复眼镜应用安装、独立动作键、陀螺校准、低声设置、摄像/媒体流、Widget 或心跳完整合同。
 表冠快捷设置走 `0x0f`；Dashboard 也走 `0x0f`。导航编号是十进制 32，不是提词器十进制 20。
 不发送猜测的心跳、照片或导航包。
+
+### 4.1 原生导航启动（大陆高德）
+
+以下是对官方 APK 的静态还原，仅作协议参考，OpenRayneo 不发送 `0x20`。当前导航两路并行：任意高德导航（含驾车）走通知跟随，经字幕业务 `0x13` 显示转向文字；步行／骑行原生导航经 App 切换交给官方 App。取舍见 `.arch` 节点 `glasses_native_navigation`。
+
+官方插件 `calculate-route` 只接受 `walk`／`ride`，其他模式返回 `Unsupported route mode`，驾车在手机端即被排除。手机侧数据来自高德 AIoT 智能眼镜 SDK（`com.amap.llm.agent.api`，`libAMapSDK_AGENT`），眼镜端由高德 RTOS 屏显组件渲染；该 SDK 的 Key 需绑定“智能硬件”服务，未购技术服务许可仅限短期少量测试。
+
+官方手机在通用能力协商中注册 `app.navigation.main` 版本 `1.0.0.0`。导航卡片要求眼镜已连接、能力快照就绪且 `small.navigation.main >= 1.0.0.0`。这里比较导航能力的版本。Mac Bridge 可用 `POST /v1/capabilities` 配合空 JSON 对象查询，在新回包的 `peer` 中查看。
+
+1. 手机规划步行或骑行路线，绑定本次算路的 `routeToken`，启动高德导航引擎。原生插件通过 `NaviClient.getPartialRouteGroup(pointCount)` 取路线数据，并从事件通道持续接收 SDK 的导航数据。
+2. 在业务 `0x20` 内发能力查询 `0x30`（`required_protocol_version=1`）和启动请求 `0x01`（手机发起成功路径为 `trigger=1, code=0`）。目的地名上限为 96 个 UTF-8 字节；从眼镜候选列表选点时，需带匹配的 `search_id` 和 `poi_id`。
+3. 收 `START_REPLY 0x02`，按需处理冲突确认 `0x25`，等同一会话的 `GLASS_READY 0x04`（默认 20 秒）。眼镜初始化或取地图瓦片时可能提前发 `HTTP_PROXY_REQUEST 0x60`，手机按请求返回 `0x62–0x66`。
+4. 就绪后用内层 `PB_FRAGMENT 0x20` 下发真实 SDK 数据，处理 `PB_ACK 0x21` 或 `PB_NACK 0x22`。每片最多 4096 字节，每条 PB 最多 128 KiB、32 片，并受对端上报上限约束。SDK 自身的 `dataType` 又是一层，例如 7 为启动、2 为路线、4 为引导、16 为位置。结束会话使用内层 `END_REQUEST 0x03`。
+
+业务体为 protobuf `GlassesMsg`，字段 1–6 依次是 `version, type, message, data, sequence, mode`。普通手机选点的 START 使用版本 1、类型 1、空二进制 data、内层 sequence 和 mode 均为 0。message 是 UTF-8 JSON，例如 `{"sid":"<每轮新建的 UUID v4>","trigger":1,"code":0,"destination_name":"地铁站"}`。能力查询使用 mode 1。分片使用第 4 字段承载原始字节，JSON 携带 `sid, route_revision, stream_seq, data_type, total_len, fragment_index, fragment_count, fragment_offset, fragment_len, crc32`。
+
+本机证据见[导航业务与事件常量](../analysis/rayneo-511/flutter/aot/pp.txt)、[内层消息编号分支](../analysis/rayneo-511/flutter/0x4cd28-1d1203c.asm)、[手机起导函数](../analysis/rayneo-511/flutter/0x6b828-31077d0.asm)和[高德原生插件](../analysis/rayneo-511/android/native-map-plugin.java)。
 
 ## 5. 原生助手与自动保留音频
 

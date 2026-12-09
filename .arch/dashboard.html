@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenRayneo：雷鸟智能眼镜的macOS/Android伴侣工作台与本地A · arch-grower</title>
 <!--
-  arch-grower dashboard template, rendered by `arch_cli.py export-ui`, which
-  fills in the page title and the embedded JSON payload. Single file, no
+  arch-grower multi-topology dashboard template, rendered by `arch_cli.py export-ui`,
+  which fills in the page title and the embedded JSON payload. Single file, no
   network access. All node text is inserted with textContent, never as HTML.
 -->
 <style>
@@ -19,6 +19,7 @@
     --muted: #6f685c;
     --line: #2b2824;
     --accent: #7c6cf0;
+    --feedback: #1d8f84;
     --amber: #f6cf5a;
     --amber-soft: #fff3cc;
     --amber-stripe: #fbe19a;
@@ -35,15 +36,17 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #1b1916; --dot: #38342d; --surface: #2a2722; --ink: #efe8da; --shadow: #000;
-      --muted: #a69e8e; --line: #d8d0c0; --amber-soft: #4a3d1c; --amber-stripe: #5c4b1f;
-      --amber-line: #e0b043; --fog: #3b374a; --fog-stripe: #312e3d; --fog-line: #8f85bd;
+      --muted: #a69e8e; --line: #d8d0c0; --feedback: #45c7ba;
+      --amber-soft: #4a3d1c; --amber-stripe: #5c4b1f; --amber-line: #e0b043;
+      --fog: #3b374a; --fog-stripe: #312e3d; --fog-line: #8f85bd;
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
     --bg: #1b1916; --dot: #38342d; --surface: #2a2722; --ink: #efe8da; --shadow: #000;
-    --muted: #a69e8e; --line: #d8d0c0; --amber-soft: #4a3d1c; --amber-stripe: #5c4b1f;
-    --amber-line: #e0b043; --fog: #3b374a; --fog-stripe: #312e3d; --fog-line: #8f85bd;
+    --muted: #a69e8e; --line: #d8d0c0; --feedback: #45c7ba;
+    --amber-soft: #4a3d1c; --amber-stripe: #5c4b1f; --amber-line: #e0b043;
+    --fog: #3b374a; --fog-stripe: #312e3d; --fog-line: #8f85bd;
     color-scheme: dark;
   }
 
@@ -53,13 +56,14 @@
     background: var(--bg); color: var(--ink); font-family: var(--font);
     overflow: hidden; -webkit-font-smoothing: antialiased;
   }
-  button, input { font-family: inherit; }
+  button, input, select { font-family: inherit; }
 
   /* ---------- canvas ---------- */
   #viewport {
     position: fixed; inset: 0; overflow: hidden; cursor: grab; touch-action: none;
     background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.7px);
     background-size: 22px 22px;
+    user-select: none;
   }
   #viewport.dragging { cursor: grabbing; }
   #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -75,6 +79,9 @@
     font: 700 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
     padding: 6px 9px; border: 1.8px solid var(--ink); border-radius: 6px;
     background: var(--gtag); color: var(--tag-ink); box-shadow: 2px 2px 0 var(--shadow);
+  }
+  .guide-ring {
+    fill: none; stroke: var(--dot); stroke-width: 2; stroke-dasharray: 7 7; opacity: .7;
   }
 
   .node {
@@ -113,8 +120,19 @@
     height: 54px; font-size: 17px; font-weight: 800; background: var(--amber); color: #1f1d1a;
   }
   .node.seed .dot { background: #fff; border-color: #1f1d1a; }
+  .node.boundary {
+    height: 44px; font-size: 13px; border-style: dashed; border-radius: 999px;
+    background: var(--bg); color: var(--muted); box-shadow: 2px 2px 0 var(--shadow);
+  }
+  .node.hub {
+    height: 56px; font-size: 16px; border-width: 3px; border-radius: 16px;
+  }
   .node.super { box-shadow: 4px 4px 0 var(--shadow), 8px 8px 0 -2px var(--surface), 8px 8px 0 0 var(--ink); }
   .node.super .qicon { background: var(--accent); color: #fff; }
+  .thumb { flex: none; overflow: visible; }
+  .thumb .tl { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+  .thumb .td { stroke: var(--ink); stroke-width: 1.3; }
+  .node.super.unready { border-style: dashed; }
   .node.dim, .group.dim { opacity: .34; }
   .node.match { outline: 3px dashed var(--accent); outline-offset: 4px; }
   .hide-fog .node.fog, .hide-fog .edge.foglink { display: none; }
@@ -132,16 +150,29 @@
     font: 800 10px/1 var(--font); padding: 4px 7px; color: #1f1d1a; background: var(--amber);
     border: 1.6px solid var(--ink); border-radius: 999px; box-shadow: 1.5px 1.5px 0 var(--shadow);
   }
+  .impl-pill {
+    position: absolute; left: 10px; bottom: -11px; white-space: nowrap;
+    font: 700 9.5px/1 var(--mono); padding: 3px 6px; color: #1f1d1a; background: #e9e4da;
+    border: 1.6px solid var(--ink); border-radius: 999px; box-shadow: 1.5px 1.5px 0 var(--shadow);
+  }
+  .impl-pill.building { background: #f8d877; }
+  .impl-pill.built { background: #a8e2c0; }
 
   .edge { fill: none; stroke: var(--line); stroke-width: 2; transition: opacity .2s; }
-  .edge.skeleton { stroke-width: 2.7; }
+  .edge.skeleton { stroke-width: 2.8; }
+  .edge.feedback { stroke: var(--feedback); stroke-dasharray: 8 5; stroke-width: 2.3; }
+  .edge.bidir { stroke-width: 2.3; }
   .edge.pending { stroke: var(--amber-line); stroke-dasharray: 6 5; stroke-width: 2.2; }
   .edge.foglink { stroke: var(--fog-line); stroke-dasharray: 5 5; stroke-width: 2; }
-  .edge.hot { stroke: var(--accent); stroke-width: 3; stroke-dasharray: none; }
+  .edge.boundarylink { stroke: var(--muted); stroke-dasharray: 4 4; stroke-width: 1.8; }
+  .edge.dep { stroke: var(--muted); stroke-dasharray: 3 4; stroke-width: 1.4; opacity: .45; }
+  .edge.hot { stroke: var(--accent); stroke-width: 3.1; stroke-dasharray: none; }
   .edge.dim, .edot.dim { opacity: .2; }
   .edot { fill: var(--coral); stroke: var(--line); stroke-width: 1.5; }
+  .edot.feedback { fill: var(--feedback); }
   .arrow { fill: var(--line); }
   .arrow.pending { fill: var(--amber-line); }
+  .arrow.feedback { fill: var(--feedback); }
   .arrow.hot { fill: var(--accent); }
 
   .chip {
@@ -152,12 +183,13 @@
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   }
   .chip.hot { border-color: var(--accent); }
+  .chip.feedback { border-color: var(--feedback); }
 
   /* ---------- HUD ---------- */
   .hud { position: fixed; z-index: 10; }
   .titlepill {
     top: 16px; left: 16px; display: flex; align-items: center; gap: 10px;
-    max-width: calc(100vw - 620px); min-width: 0; padding: 5px 18px 5px 5px;
+    max-width: calc(100vw - 680px); min-width: 0; padding: 5px 18px 5px 5px;
     background: var(--surface); border: 2.5px solid var(--ink); border-radius: 999px;
     box-shadow: 4px 4px 0 var(--shadow);
   }
@@ -166,27 +198,31 @@
     background: var(--accent); color: #fff; border: 2px solid var(--ink); font: 800 13px/1 var(--mono);
   }
   .titlepill .t { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .badges { top: 74px; left: 16px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 400px); }
+  .badges { top: 74px; left: 16px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 400px); align-items: center; }
   .badge {
     font: 700 11px/1.2 var(--mono); padding: 6px 10px; color: #1f1d1a; cursor: default;
     border: 2px solid var(--ink); border-radius: 8px; box-shadow: 2px 2px 0 var(--shadow);
   }
   .badge.ok { background: #a8e2c0; }
   .badge.warn { background: #ffbcb0; }
+  .badge.info { background: #b9cdfd; }
+  .badge.crumb { background: var(--surface); color: var(--ink); cursor: pointer; }
+  .badge.crumb:hover { transform: translate(-1px, -1px); }
   .badge.next { background: var(--amber); cursor: pointer; }
   .toolbar { top: 16px; right: 16px; display: flex; gap: 8px; align-items: center; }
-  .btn {
+  .btn, .sel {
     height: 36px; min-width: 36px; padding: 0 11px; cursor: pointer; white-space: nowrap;
     font-size: 13px; font-weight: 700; color: var(--ink); background: var(--surface);
     border: 2px solid var(--ink); border-radius: 9px; box-shadow: 3px 3px 0 var(--shadow);
   }
-  .btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--shadow); }
+  .btn:hover, .sel:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--shadow); }
   .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--shadow); }
-  .btn:focus-visible, .search input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .btn:focus-visible, .sel:focus-visible, .search input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
   .btn.small { height: 28px; font-size: 12px; padding: 0 9px; box-shadow: 2px 2px 0 var(--shadow); }
+  .btn.primary { background: var(--accent); color: #fff; }
   .search {
-    position: relative; display: flex; align-items: center; height: 36px; width: 210px;
+    position: relative; display: flex; align-items: center; height: 36px; width: 195px;
     background: var(--surface); border: 2px solid var(--ink); border-radius: 9px; box-shadow: 3px 3px 0 var(--shadow);
   }
   .search input {
@@ -302,17 +338,16 @@
   <span class="pct" id="zoomPct">100%</span>
   <button class="btn" id="btnIn" type="button" title="放大 (+)">+</button>
   <button class="btn" id="btnFit" type="button" title="适配视图 (F)">适配</button>
-  <span class="hint">拖拽平移 · ⌘/Ctrl + 滚轮缩放 · 点击节点看契约</span>
+  <span class="hint">拖拽平移 · ⌘/Ctrl + 滚轮缩放 · 双击模块进入子系统</span>
 </div>
 <aside id="panel" aria-live="polite"></aside>
 <div id="emptyState"><div class="card"><b>还没有可显示的架构图</b><br>这份模板需要由 <code>arch export-ui</code> 注入 <code>.arch/graph.json</code> 后再打开。</div></div>
 
-<script id="arch-data" type="application/json">{"seed": "OpenRayneo：雷鸟智能眼镜的macOS/Android伴侣工作台与本地Agent交互系统\n引出眼镜已有官方功能，完成基础处理与本机Agent接入；Mac侧重扩展和测试，手机侧重易用与全天记录。架构节点、事实与取舍以本目录为核心，操作与协议保留少量独立合同。", "step": 133, "generated_at": "2026-11-20 12:07", "graph": {"step": 133, "nodes": [{"id": "platform_access_and_transport", "label": "双端独立接入、设备协议通道与HUD输出底座", "status": "super_node", "type": "super_node", "stage": "双端接入与设备协议", "spec": "Mac（扩展/测试/本机Agent）与Android（日常/全天记录）各自独立直连眼镜；基于官方能力边界封装BLE/RFCOMM协议编解码与单字节滑窗重同步（ProtocolCodec/BLEReadinessSession/RFCOMMTransport/BridgeController）、Mac回环HTTP API（LocalHTTPServer）、CoreAudio HAL v0.3.0隐藏sink驱动、双端中英i18n与眼镜语言/唤醒词双向同步、BleIdentityGate MTU防护、官方App切换及显式HUD渲染。", "file_path": "", "last_tag": "", "children": [{"id": "entry_input", "label": "Mac扩展测试端与手机全天易用端", "status": "solid", "type": "port", "spec": "用户确认双端分工：Mac侧重本机Agent、脚本、工作流扩展和测试；Mac全天智记/全天智能记录主要是测试入口，验证官方事件、音频接入及伴侣处理链，无需按日常用户使用规划成品记录体验。手机侧重易用性与全天能力，自动保存、转写官方全天智记输出，并内建模型总结；全天智记时间线与其他独立记录统一按日程浏览，支持天/月等粒度。双端独立直连、按场景切换，不以手机中转Mac。接口、界面与功能按各端定位设计；不假设新增眼镜功能。仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "cross_device_relationship", "label": "双端独立直连与按场景切换", "status": "solid", "type": "port", "stage": "双端协作", "spec": "用户选择A作为主要使用路径：Mac与手机独立使用，各自在使用时直连眼镜；日常以手机提供易用与全天能力，扩展、外部Agent工作流和测试时使用Mac。使用时按场景切换眼镜连接；不以手机中转Mac请求为主架构，不要求两端常驻互相依赖。不推断眼镜支持多端同时连接，切换自动化与数据同步未决定。两端按官方能力组织并挂接伴侣端二次处理；仅记录目标架构，不修改业务实现。", "file_path": "", "last_tag": ""}, {"id": "api_gateway", "label": "Mac本机Agent回环API、CoreAudio驱动与双语工作台", "status": "solid", "type": "port", "spec": "Mac面向本机Agent、脚本与工作流提供回环HTTP API（独立于LocalHTTPServer.swift，具备非阻塞503保护与15s读写超时）与Bearer鉴权；配套CoreAudio HAL驱动v0.3.0（Drivers/OpenRayneoAudio/，隐藏sink1/sink2、公开channel1/channel2、64位C11原子环、Universal Binary），并支持中英双语界面及与眼镜系统语言/唤醒词双向同步（AppLanguage.swift）。不提供远程云端Agent直接接入。", "file_path": "Sources/OpenRayneoBridge/LocalHTTPServer.swift", "last_tag": ""}, {"id": "core_transform", "label": "官方能力接入、双语同步与二次处理平台", "status": "solid", "type": "port", "spec": "引出眼镜已有官方功能再做二次处理，不假设修改固件或新增设备原生能力。双端独立直连并共享协议测试向量（Tests/Fixtures/protocol-vectors.json）；含Mac模块拆分与CoreAudio v0.3.0、Android BLE MTU空引用防护（BleIdentityGate.kt）、官方RayNeo App切换（AppSwitcher.kt）、双端中英双语界面与眼镜语言（language_change）/唤醒词（set_ai_wakeup_word）双向同步，以及核心回归单测基线（Tests/与android/app/src/test/）。", "file_path": "", "last_tag": ""}, {"id": "rfcomm_framer", "label": "MTU分段写入、单字节滑窗重同步与跳帧防积压管道", "status": "solid", "type": "port", "spec": "底层按channel.getMTU()分片同步写入，接收侧采用单字节滑窗与前瞻CRC校验重同步，区分眼镜超时未应答与显式拒绝；上层高频字幕与画面采用单帧覆盖与去重跳帧，不等待应用业务ACK。Mac实现已由原单体main.swift拆分为ProtocolCodec.swift、BLEReadinessSession.swift、RFCOMMTransport.swift与BridgeController.swift。", "file_path": "Sources/OpenRayneoBridge/RFCOMMTransport.swift", "last_tag": ""}, {"id": "final_output", "label": "显式指令HUD渲染端", "status": "solid", "type": "port", "spec": "严格按NormalizedGlassCommand指令直推渲染；字幕整行替换，提示卡片按需刷新；显示留存与清屏生命周期完全由外部显式控制", "file_path": "", "last_tag": ""}], "inner_edges": [{"from": "core_transform", "to": "rfcomm_framer", "contract": "MTUFrameChunk: {chunk_seq: Int, total_chunks: Int, payload: Bytes, requires_ack: Bool}"}, {"from": "rfcomm_framer", "to": "final_output", "contract": "RFCOMMRawChunkStream: {mtu_chunk: Bytes, write_sync: Bool, drop_stale: Bool}"}, {"from": "entry_input", "to": "api_gateway", "contract": "LocalCapabilityRequest: 本机调用方通过回环接口提交经鉴权的官方能力或基础处理请求"}, {"from": "api_gateway", "to": "core_transform", "contract": "AuthenticatedCapabilityRequest: 官方能力调用、数据获取、任务控制或基础处理请求"}, {"from": "entry_input", "to": "cross_device_relationship", "contract": "双端按官方能力协作；独立接入或手机中转待用户选择"}], "entry_children": ["entry_input"], "exit_children": ["cross_device_relationship", "final_output"]}, {"id": "android_navi", "label": "Android导航跟随", "status": "fog", "type": "port", "spec": "手机端伴侣应用与高德通知固定网格同步", "file_path": "", "last_tag": ""}, {"id": "ascii_video", "label": "26x7字符视频引擎", "status": "fog", "type": "port", "spec": "本地视频全角灰度字符映射与字幕整帧替换", "file_path": "", "last_tag": ""}, {"id": "speaker_identity_pipeline", "label": "说话人分段、跨记录声纹档案与延迟补齐管线", "status": "super_node", "type": "super_node", "stage": "声纹身份与分段策略", "spec": "转写与说话人分析共同完成后合并交付；未知与混叠明标注照常交付、全天转写长期保留；自动维护跨记录未命名人物档案并支持批量历史纠正与派生刷新标记；资源受限时优先保存原始音频并延后补齐完整分析。", "file_path": "", "last_tag": "", "children": [{"id": "speaker_registry", "label": "转写与说话人分析结果一起交付", "status": "solid", "type": "port", "spec": "用户选择A：手机端每段已识别文字等待对应时间范围的说话人分析完成，再连同说话人归属结果一起交付记录浏览界面与本机Agent。此项锁定交付时机，接受等待说话人处理的延迟，不采用文字先交付后补身份作为默认体验。分析完成可能得到已确认、未知或混叠等结果，不预设必须匹配到登记人物才算完成；未确认结果的交付与保留策略待后续选择。音频保存独立于此交付门槛，按既有记录目标执行。复用现有手机本地声纹与Diarization基线；不依赖旧骨传导麦假设。具体库、阈值、内部处理和关联机制auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": "", "stage": "手机说话人处理"}, {"id": "speaker_unresolved_policy", "label": "未知与混叠结果明确标记并照常交付", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：转写与对应说话人分析均完成后，即使归属仍未知或出现多人混叠，也保留文字并明确标记未知/混叠，正常交付手机记录界面与本机Agent，后续允许纠正。未确认身份不作为移入待确认列表或阻断交付的默认门槛。原始音频遵循既定保存策略，独立于声纹确认。此次决定未知/混叠结果的交付方式，不擅自决定全天记录对本人/其他人的总体保留范围，也不强行给未知声音命名。具体机制auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": ""}, {"id": "speaker_identity_scope", "label": "自动建立跨记录未命名人物档案", "status": "solid", "type": "port", "stage": "手机人物身份", "spec": "用户选择B：手机软件自动维护未命名人物档案，尝试将不同记录中的相似声音关联为同一人物，用户之后可以命名、纠正并处理错误合并或拆分。保留记录内说话人标签与跨记录人物身份的关联，未知和混叠仍按已确认策略明确标记交付；自动关联不要求每个声音都匹配已有档案。复用已有本地声纹提取与登记人物匹配基线，跨记录自动档案及纠错关联为目标扩展。本人/其他人文字的长期保留范围待单独确定；阈值、样本更新和内部机制auto-default。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": ""}, {"id": "lifelog_speaker_retention", "label": "全天智记长期保留全部可获取转写", "status": "solid", "type": "port", "stage": "全天记录保留策略", "spec": "用户选择A：用户启用全天智记期间，可获取的本人、其他人及未知/混叠转写均进入长期记录，保留来源、时间及说话人归属状态，供时间线、总结、同步与Agent按需读取。身份是否确认不作为长期文字保存门槛。需要调整当前DAILY仅长期保存稳定本人文字及裁减其他旧片段的规则，复用已有加密记录库。原始音频按此前已定的全天保存与按需同步策略执行。此项确定默认内容覆盖范围，保留期限具体数值、用户删除和同步删除传播尚未另行拍板。本轮仅做计划设计，不修改业务代码。", "file_path": "", "last_tag": ""}, {"id": "transcript_speaker_granularity", "label": "按说话人变化组织发言段", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：手机转写目标按说话人变化组织发言段，尽可能将各段文字关联对应说话人及跨记录人物身份；对多人交替、混叠或时间对齐不足的部分明确保留未确认/混叠标注，不强行归给单一人物。复用已有Diarization时间段与ASR基础，调整现有按整句占时主导speaker的归属逻辑，实施前核查ASR细粒度时间戳及对齐能力。沿用先完成转写与说话人分析再合并交付、未知混叠可见、全部可获取转写长期保留的既定决策。算法、库和内部阈值auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": ""}, {"id": "speaker_correction_scope", "label": "批量纠正选定关联历史与标记派生结果刷新", "status": "solid", "type": "port", "stage": "手机人物身份", "spec": "用户选择A：人物命名、误合并或拆分纠正时，提供可查看影响范围的入口，批量更新用户选定的关联历史发言归属；依赖该归属的总结及Agent派生结果标记需刷新，按原有各自生成职责处理。原始音频与ASR文字内容保留，纠正的是人物归属和关联；更正通过已确认的相遇同步路径传递，具体版本与冲突机制auto-default。不默认将部分被选中的发言更正扩展为重写该人物的所有记录。沿用已确认的跨记录自动档案、未知混叠照常交付与全天全部可获取转写保存策略。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": ""}, {"id": "speaker_processing_budget", "label": "资源受限时保留音频并等待完整分析交付", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：出现处理积压、低电量或发热而需要放缓处理时，优先按既定策略保存可获取原始音频，允许文字延后可见；仍在相应转写与说话人分析均完成后一起交付界面和本机Agent，不自动降级为先交文字后补人物。处理能力恢复后补齐未完成内容。分析完成但身份未知或混叠的片段照常带标注交付。沿用全部可获取转写长期保存、跨记录自动人物关联与批量历史纠正。具体资源调度、模型、阈值和内部机制auto-default；设备实际吞吐/功耗尚待实测，不承诺无限容量或固定延迟。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": ""}], "inner_edges": [{"from": "speaker_registry", "to": "speaker_unresolved_policy", "contract": "已完成转写与说话人分析的片段，连同已确认/未知/混叠标注照常交付"}, {"from": "speaker_unresolved_policy", "to": "speaker_identity_scope", "contract": "已完成的说话人片段及其可用声纹特征，建立记录内标签到跨记录未命名人物的可纠正关联"}, {"from": "speaker_identity_scope", "to": "lifelog_speaker_retention", "contract": "记录启用期间带时间/来源/说话人或未知混叠状态的全部可获取转写，进入长期记录"}, {"from": "lifelog_speaker_retention", "to": "transcript_speaker_granularity", "contract": "按说话人变化关联的发言时间段与转写文字，携带已确认或未知/混叠标注"}, {"from": "transcript_speaker_granularity", "to": "speaker_correction_scope", "contract": "用户确认的人物纠正及选定历史发言集合，更新归属并标记相关派生内容需刷新"}, {"from": "speaker_correction_scope", "to": "speaker_processing_budget", "contract": "原始音频按策略保存，转写与说话人分析完成后交付合并结果；资源受限时积累待处理内容并补齐"}], "entry_children": ["speaker_registry"], "exit_children": ["speaker_processing_budget"]}, {"id": "weather_market", "label": "第三方天气与行情", "status": "fog", "type": "port", "spec": "Open-Meteo天气与腾讯行情卡片", "file_path": "", "last_tag": ""}, {"id": "companion_task_boundary", "label": "伴侣基础二次处理与独立任务增量交付", "status": "super_node", "type": "super_node", "stage": "伴侣能力与任务交付", "spec": "伴侣端在官方功能边界内承担录音保存、ASR转写、字幕准备及手机端内建总结；任务状态独立于外部Agent连接生命周期，结果产生过程中增量可读并支持历史查询。", "file_path": "", "last_tag": "", "children": [{"id": "builtin_capability_boundary", "label": "按端定位的伴侣侧二次处理", "status": "solid", "type": "port", "stage": "软件能力", "spec": "以已验证可获取的官方功能输出为输入，伴侣端提供录音保存、转写、字幕准备等基础处理，官方原始输出与伴侣派生结果明确区分。Mac面向本机Agent和工作流进行组合及任务理解，全天记录侧重测试。用户进一步确认手机作为易用全天伴侣，内建调用模型生成记录总结，作为原先仅内建基础处理原则的端侧扩展；手机日常使用无需依赖外部Agent。所有回显与控制限于已接入的官方模式；仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "basic_task_lifecycle", "label": "伴侣端独立管理处理任务", "status": "solid", "type": "port", "stage": "软件能力", "spec": "用户选择任务独立于外部Agent：对明确启动且有已验证官方能力支持的任务，由伴侣软件管理状态，Agent断开后继续处理，直到明确停止。提供任务状态与停止入口。此决策不保证眼镜在蓝牙断开或固件模式切换后仍持续输出；设备侧生命周期遵循官方模式的实际行为。设备断开、软件退出等异常情形尚未讨论。仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "task_result_access", "label": "增量交付与历史读取", "status": "solid", "type": "port", "stage": "结果交付", "spec": "用户选择A：外部Agent在结果产生过程中即可增量获取，之后也能读取已保存历史。仅对官方已开放且当前接入路径可获取的输出及伴侣端派生结果交付；不假设眼镜输出原生转写。伴侣端转写若使用可获取的音频，其文字结果按产生时机增量交付。具体传输机制auto-default。本轮仅记录目标架构。", "file_path": "", "last_tag": ""}], "inner_edges": [{"from": "builtin_capability_boundary", "to": "basic_task_lifecycle", "contract": "基础处理任务的启动、查询与停止请求；调用方连接生命周期独立于任务生命周期"}, {"from": "basic_task_lifecycle", "to": "task_result_access", "contract": "伴侣端任务状态与可获取的官方输出或派生结果；生成时增量可读并可读取已保存历史"}], "entry_children": ["builtin_capability_boundary"], "exit_children": ["task_result_access"]}, {"id": "native_assistant_agent", "label": "原生助手接入、跨轮会话复用与本机Agent路由", "status": "super_node", "type": "super_node", "stage": "原生助手与本机Agent", "spec": "按官方能力组织入口与回写；原生唤醒通过本机回环API与DSH 0.1.8接入本机Agent，跨wake复用持久对话上下文并隔离独立任务/wakeID/SID取消边界，等待、轻提示与任务路由策略统一归本机Agent。", "file_path": "", "last_tag": "", "children": [{"id": "official_capability_organization", "label": "按官方能力组织并挂接二次处理", "status": "solid", "type": "port", "stage": "能力组织", "spec": "用户选择A：软件以眼镜已有官方能力为功能骨架，如原生助手、全天智记、字幕或提示、原生录音及设置；每项能力明确记录入口、可获取输出、可用回写通道与限制，并在该能力下挂接伴侣端基础二次处理。跨能力任务组合由用户或外部Agent完成。功能名称和分组应以实际接入验证为准，不将官方模式等同于可任意自定义的设备功能。实现细节auto-default。本轮仅做架构共创。", "file_path": "", "last_tag": ""}, {"id": "native_assistant_mobile_role", "label": "原生助手通过本机API对接外部Agent", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户选择由外部Agent生成原生助手回复，并明确手机本机已有Agent软件，暴露现有本地API供其调用即可。手机通过官方唤醒/轮次与音频通道接入，提供音频与基础转写及按官方轮次回写外部回复；本机Agent负责一般对话理解、回复和编排。Mac侧同样面向本机Agent、脚本与工作流扩展测试。手机内建记录总结保留，记录问答交Agent；跨端记录沿用手机电脑相遇同步。所有设备侧行为限于已有官方能力。实现细节auto-default，本轮仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "mobile_live_agent_access", "label": "手机本机Agent通过现有API与任务通路接入", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户明确手机本机已有Agent软件，沿用现有方式暴露本地API即可。远端Android33归档核查已有回环API，提供状态、工具、任务、记录查询与DSH领取/进度/结果回传；DSH是手机本机Agent引擎适配，伴侣端负责蓝牙音频、基础转写和官方回复回写。用户已选所有语音响应的等待/轻提示/任务策略由本机Agent决定；应用现有Decision分流与通用hint生成属于后续实施时需调整的现状。手机内建记录总结保留，跨端记录相遇同步既定。远端归档为开发证据，未进行本轮实机验收。本轮仅记录目标架构，不修改业务实现。", "file_path": "", "last_tag": ""}, {"id": "native_agent_session_reuse", "label": "原生唤醒复用本机Agent对话", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户明确先修复小雷小雷每次交互新建DSH session的问题：原生助手连续交互与后续唤醒复用已有Agent对话及上下文，任务ID/录音记录/wakeID仍独立，迟到结果不能写新轮次。显式新对话或会话确已不可用时才按明确机制开新对话；同一复用对话内有序运行，取消不误杀其他轮次。具体会话键、持久映射、有效性与SDK接入auto-default；不改变声纹/分段模型与阈值。本轮随后准备电脑上的真实失败录音调试。", "file_path": "integrations/dsh-go", "last_tag": "node-native_agent_session_reuse-s95"}, {"id": "voice_routing_responsibility", "label": "语音响应策略统一由本机Agent决定", "status": "solid", "type": "port", "stage": "语音策略边界", "spec": "用户选择B：原生助手、全天智记、实时双麦等语音入口产生的可用输入，由伴侣端完成接入、音频与基础转写、事件及任务交付和官方能力回写；等待、轻提示、是否执行任务及回复内容的策略统一由本机Agent决定。目标架构不再由伴侣应用先调用Decision服务做wait/hint/agent业务分流，也不在应用保留该链路的通用轻提示生成。现有API与任务通路沿用为接入基础，所需策略迁移只在后续明确实施时进行。手机内建记录保存、转写、滚动总结、日总结、独立记录总结与日程浏览继续保留；记录问答交Agent。所有设备行为依托已有官方能力。仅记录目标架构。 | [人工微调: 同步PR #7 Sources目录模块拆分与双语唤醒词支持，语音路由边界不变]", "file_path": "Sources", "last_tag": "manual-voice_routing_responsibility-s126"}], "inner_edges": [{"from": "official_capability_organization", "to": "native_assistant_mobile_role", "contract": "官方原生助手的唤醒/轮次、音频与现有回复回写通道；对话回复由外部Agent提供"}, {"from": "native_assistant_mobile_role", "to": "mobile_live_agent_access", "contract": "手机本机Agent经已有回环API或任务领取/结果回传接口协作，伴侣应用执行官方设备能力"}, {"from": "mobile_live_agent_access", "to": "native_agent_session_reuse", "contract": "本机Agent对话身份跨原生交互复用，独立任务与当前wakeID/SID保持回写和取消边界"}, {"from": "native_agent_session_reuse", "to": "voice_routing_responsibility", "contract": "本机Agent对话身份跨原生交互复用，独立任务与当前wakeID/SID保持回写和取消边界"}], "entry_children": ["official_capability_organization"], "exit_children": ["voice_routing_responsibility"]}, {"id": "official_audio_access", "label": "? 官方音频能力的对外开放范围", "status": "fog", "type": "port", "stage": "官方语音能力", "spec": "在按官方能力组织的骨架下，聚焦原生助手和全天智记已可取得的音频。待用户决定：外部调用方可按需获取音频与伴侣端转写，自选二次处理链；还是由伴侣软件统一转写、主要对外提供文字。按需使用，传输格式与协议auto-default；仅规划已有官方音频接入，不假设新增眼镜能力。", "file_path": "", "last_tag": ""}, {"id": "audio_capture_and_summary", "label": "全天采集、双通道声纹自学习与日程总结", "status": "super_node", "type": "super_node", "stage": "全天采集与日程总结", "spec": "双通道ch1默认本人、ch2走声纹与分段，原生唤醒整轮默认本人并自动增量更新本机本人声纹档案（默认门槛0.50，向量不出本机），全天智记混合声道全量分段；按入口分型组织时间线与独立记录，手机内建滚动总结＋日总结并按天/月日程浏览，问答交外部Agent。", "file_path": "", "last_tag": "", "children": [{"id": "mobile_all_day_processing", "label": "全天智记自动保存与增量转写", "status": "solid", "type": "port", "stage": "手机全天能力", "spec": "用户选择A作为手机默认体验：用户启用眼镜已有官方全天智记模式后，手机自动接收可获得的分块音频，保存并转写；文字随实际处理进度增量可查，历史结果可读取。手机面向易用性与全天能力，运行不依赖Mac或外部Agent保持在线。转写在伴侣端完成，不假设眼镜原生输出文字或新增眼镜功能。具体本地或云端处理机制、后台运行表现与资源开销待实现阶段核查；本轮仅记录目标架构。 | [人工微调: 社区合入PR #7：Android加固（AppSettings非破坏性Keystore/BleIdentityGate MTU修复/AppSwitcher切回官方App/高德20x5网格/中英i18n与眼镜语言唤醒词同步）及7套JUnit4单测]", "file_path": "android/app/src/main/java/com/openrayneo/android", "last_tag": "manual-mobile_all_day_processing-s125"}, {"id": "speaker_channel_policy", "label": "双通道本人/环境分工、原生唤醒默认本人并自动更新本人声纹、全天混合全量分段", "status": "solid", "type": "port", "stage": "语音基础处理", "spec": "用户已决定：眼镜双通道输入中，通道1固定默认本人，做转写及时间关联；通道2运行声纹识别和说话人分段并与转写对齐。2026-11-20用户补充：“小雷小雷”原生唤醒基本只有本人会喊，原生唤醒轮整轮默认本人（identityBasis native_wake_self），只做VAD与转写、不跑声纹和分段；轮内他人插话亦归本人，属已接受代价。同日用户确认：唤醒轮音频用来自动更新本机本人声纹档案，免去主动登记——轮结束后后台按登记切片提取，无档案时累计一致人声≥10秒、≥3段且占待定总量≥50%才建档，已有档案只收与档案top-3≥0.50的片段，自动样本最多10个先进先出，不替换手动样本；默认开启可关，可清除自动样本；Mac与手机各自独立，向量不出本机。全天智记回传混合声音，对完整混合输入运行声纹与分段。其他单声道输入按实际入口处理，不能仅因只有一个声道就默认本人。双路采集与按需保存、资源受限后补齐、来源通道/身份依据、历史纠正和同步需贯通；已取得的文字仍等待对应身份处理完成后交付，默认本人的通道无需等待无意义的声纹计算。具体队列、格式、调度与界面机制auto-default；旧单声道资料与旧声纹档案兼容（旧原生记录保留full_speaker）。 | [人工微调: 唤醒轮自动更新本人声纹：Mac LocalVoiceSelfLearning（DesktopChannelRound收ch1原音，finish后串行后台学习、Keychain写入在MainActor、写前重读）；Android SelfVoiceLearning＋ConversationController learner（仅NATIVE_SELF实时轮，排除登记／补齐／重放）；autoSamples/autoPending只留在本人、导出剥离；设置开关与清除自动样本；独立审查6项已修] | [人工微调: Mac实机首轮唤醒学习已写入档案；学习结果另存UserDefaults并显示在本机声音档案面板、写os日志，避免原生会话结束后ASR日志关闭而丢失] | [人工微调: Android38／1.2.0-beta.5出包（同签名覆盖37），含唤醒轮自动更新本人声纹；运行指南与架构事实同步] | [人工微调: Codex审查修复：Mac学习按代际失效（手动改档/开关变更后旧轮不写）、bootstrap保持采集顺序；Android学习改由原始实时PCM喂入（ASR延后也学习）并限流、清除/合并即丢弃缓冲、合并原子写、登记保存到合并目标；Filament失败回退静态图；发布v1.2.0-beta.5] | [人工微调: Android release 改用 OpenRayneo 正式密钥并以 APK v3 轮换 lineage 从原开发签名过渡（v3-only），模拟器验证原位升级保留数据] | [人工微调: 社区合入PR #7：Mac拆分main.swift为6模块、CoreAudio v0.3.0隐藏sink驱动、HTTP/BLE/RFCOMM加固与双端中英语言/唤醒词双向同步]", "file_path": "Sources", "last_tag": "manual-speaker_channel_policy-s124"}, {"id": "mobile_record_organization", "label": "按入口分型的记录与日程浏览", "status": "solid", "type": "port", "stage": "手机记录组织", "spec": "用户明确采用按入口区分的混合记录模型：全天智记入口呈现连续时间线与总结；其他单独启用的记录入口，每条记录保留独立时间、对应内容及总结。统一提供类似日程表的按时间段分类浏览，支持按天、按月等时间粒度切换。总结的生成方、触发时机、日历聚合范围尚待确定；支持展示总结并不预先决定将任务理解内建。手机侧记录组织不改变眼镜官方采集模式。具体数据结构与视图实现auto-default；仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "mobile_summary_responsibility", "label": "手机内建记录总结", "status": "solid", "type": "port", "stage": "手机总结能力", "spec": "用户选择A：手机应用直接调用配置的模型生成记录总结，负责总结与记录内容、入口来源及时间的关联管理，用户无需另外接入外部Agent；这是手机易用性定位下对原先基础处理边界的明确扩展。全天智记采用时间线与总结，其他独立记录保留自己的时间、内容与总结，统一按天/月等日程视图浏览。用户同时明确Mac的全天智能记录主要作为测试入口，无需规划实际日常用户体验；可用于验证接入和处理链。总结生成时机待下一步决定，具体实现auto-default；仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "mobile_summary_timing", "label": "滚动总结与收尾日总结并存", "status": "solid", "type": "port", "stage": "手机总结能力", "spec": "用户选择A+B：手机全天智记过程中随新增转写滚动更新当前总结，并在当天结束后生成完整日总结；其他单独启动的记录在结束后自动生成该条记录总结。滚动总结与日总结是同一记录体系内不同阶段/范围的派生结果，保留与来源内容和时间范围的关联，统一在时间线及日程浏览中呈现。具体更新时间间隔、收尾调度、模型与存储实现auto-default；不扩展为Mac日常全天记录产品。本轮仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "mobile_summary_interaction", "label": "手机浏览回顾与外部Agent问答", "status": "solid", "type": "port", "stage": "手机记录使用", "spec": "用户选择A，并明确记录问答由外部Agent做：手机内建能力负责记录浏览回顾、时间线、天/月日程视图、总结展示与定位对应内容/音频；用户已批准的滚动总结、日终总结和独立记录总结由手机内建生成。基于记录的提问、跨记录理解与任务推理由外部Agent负责，不在手机记录产品中内建问答。记录如何供外部Agent访问或导出仍待确定；不据此擅自增加远程入口、双端依赖或同步。仅记录目标架构。", "file_path": "", "last_tag": ""}], "inner_edges": [{"from": "mobile_record_organization", "to": "mobile_summary_responsibility", "contract": "按入口及时间关联的记录内容，供手机应用内建总结能力处理"}, {"from": "mobile_summary_responsibility", "to": "mobile_summary_timing", "contract": "记录新增内容事件、独立记录结束事件及当日收尾事件，供手机生成滚动总结与收尾总结"}, {"from": "mobile_summary_timing", "to": "mobile_summary_interaction", "contract": "带时间与来源关联的转写、总结及音频定位信息，供手机浏览回顾并可交外部Agent使用"}, {"from": "mobile_all_day_processing", "to": "speaker_channel_policy", "contract": "按输入模式与真实通道数分流，输出有通道出处、时间锚点和人物归属的完整发言段及可恢复音频"}, {"from": "speaker_channel_policy", "to": "mobile_record_organization", "contract": "按输入模式与真实通道数分流，输出有通道出处、时间锚点和人物归属的完整发言段及可恢复音频"}], "entry_children": ["mobile_all_day_processing"], "exit_children": ["mobile_summary_interaction"]}, {"id": "cross_device_record_sync", "label": "手机电脑相遇同步与Agent派生结果双向回写", "status": "super_node", "type": "super_node", "stage": "跨端记录同步与回写", "spec": "手机源权威经独立LAN 8767入口与sync token同网相遇同步至Mac持久副本，离线各自积累重连补齐；文字、人物、总结与Agent派生分析/标签默认双向同步，原始音频保留手机按需拉取（见docs/record-sync-contract.md）。", "file_path": "", "last_tag": "", "children": [{"id": "mobile_agent_handoff", "label": "同步记录供电脑Agent按需读取", "status": "solid", "type": "port", "stage": "记录对外开放", "spec": "用户已确认记录通过接口供外部Agent按需读取，并指定手机电脑sync作为交付路径：手机记录、转写、总结同步到电脑侧，电脑本机Agent按日期、时间范围或独立记录读取，用于外部问答和分析。手机独立完成日常保存、转写、总结和日程浏览，Mac侧供本机Agent使用同步数据并保持扩展测试定位。记录同步与两端各自直连眼镜分开设计，Mac本机API接入范围不变。同步具体机制auto-default；是否同步音频、是否允许Agent结果回写待确定。仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "mobile_agent_reach", "label": "手机电脑记录同步与本机Agent读取", "status": "solid", "type": "port", "stage": "记录对外开放", "spec": "用户选择跨设备Agent使用手机记录，并提出一套手机电脑sync路径即可。目标路径：手机采集、保存、转写并生成总结，记录经同步送达电脑侧，电脑本机Agent通过记录接口读取同步内容做问答与分析。Mac侧继续本机Agent接入，不额外假设需开放远程API；具体同步传输机制auto-default，联网和后台限制在实现阶段核查。两端仍按场景各自直连眼镜，记录同步独立于设备连接切换。Mac直连全天智记入口主要用于测试；同步的手机记录是外部Agent的数据来源。音频同步范围、同步实时程度及Agent结果是否回写尚未确定。仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "agent_result_writeback", "label": "Agent派生结果双向回写", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择B：手机记录、转写和总结同步到电脑，电脑本机Agent按需读取并执行外部问答与分析；Agent可把分析、标签或补充笔记关联到来源记录，经同步返回手机，在记录或日程视图中查看。Agent写回结果按派生内容与来源记录关联，原始采集内容、手机生成总结和Agent补充结果区分管理；未授权泛化为任意覆盖原始记录或删除操作。手机独立完成日常记录处理，Mac直接接入全天智记主要测试，同步副本供本机Agent实际使用。同步实现与版本机制auto-default，本轮仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "sync_audio_scope", "label": "文字总结默认同步与音频按需获取", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择A：手机电脑默认同步记录来源、时间信息、转写文字、总结及Agent关联的派生结果；原始音频保留手机，用户或Agent需要回听或重处理时按需获取，取得后可供电脑使用。未取得的音频需要可用同步连接。双向派生结果回写沿用既定设计；默认完整复制全部音频不作为主路径。音频缓存保留、删除语义及同步网络可用范围尚未决定，具体传输与存储机制auto-default。本轮仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "sync_availability", "label": "相遇同步与离线积累后补齐", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择A：手机与电脑处于同一局域网或直接连接时同步；分开期间各自使用已有本地数据并积累变更，重连后补齐。同步默认包括记录来源与时间、转写文字、总结、Agent关联分析/标签/补充笔记，原始音频按需获取。手机日常记录与总结不依赖电脑在线；电脑本机Agent可读取已同步资料并产生待回传结果。跨网络持续同步不纳入本轮目标。具体发现、传输、增量同步与合并机制auto-default，现实后台限制在实现阶段验证。仅记录目标架构。", "file_path": "docs/record-sync-contract.md", "last_tag": "node-sync_availability-s105"}], "inner_edges": [{"from": "mobile_agent_handoff", "to": "mobile_agent_reach", "contract": "手机记录、转写与总结通过手机电脑同步路径交付；电脑侧本机Agent按记录或时间范围读取"}, {"from": "mobile_agent_reach", "to": "agent_result_writeback", "contract": "Agent读取同步记录并提交关联来源记录的分析、标签或补充笔记，交同步路径返回手机"}, {"from": "agent_result_writeback", "to": "sync_audio_scope", "contract": "默认同步文字记录、总结和关联派生结果；原始音频通过按需请求交付"}, {"from": "sync_audio_scope", "to": "sync_availability", "contract": "同一网络或直接连接下交换本地积累的记录与派生结果变更，并处理按需音频请求"}], "entry_children": ["mobile_agent_handoff"], "exit_children": ["sync_availability"]}, {"id": "personal_brain_workflow", "label": "? 随身大脑工作流的触发体验", "status": "fog", "type": "port", "stage": "外部Agent场景工作流", "spec": "用户提出未来利用平台能力构建日常随身大脑，用于笔试/力扣题辅助及面试提示。设计归属外部Agent场景工作流：外部屏幕截图、采集卡或用户分享作为视觉题目输入，已有眼镜音频通路供对话输入；Agent维护当前题目/对话上下文、按需读取记录并生成适合短显示的提示，再通过OpenRayneo已有官方提示/字幕/回复接口交付。核心平台继续承担官方能力接入、基础处理和本机API，不吸收解题/面试业务策略。待用户选择起步交互：A用户明确请求后提供提示；B持续接收输入并由Agent判断何时主动提示。B需要更多持续资源与干扰管理；具体输入适配和推理机制auto-default，未声明场景已实现。", "file_path": "", "last_tag": ""}, {"id": "mac_review_workspace", "label": "Mac日常回顾与录音开发者工具分栏", "status": "super_node", "type": "super_node", "stage": "Mac记录浏览", "spec": "Mac录音资料库定位日常回顾：按天合并Mac本机录音与手机同步持久副本（标来源，手机记录只读、原音按需经/v1/records/audio拉取）；剪辑、标记、重转写、分段恢复、官方云与原始ID整体收进“录音开发者工具”页。", "file_path": "", "last_tag": "", "children": [{"id": "mac_recording_library", "label": "Mac录音资料库转为日常回顾，测试工具移入开发者页", "status": "solid", "type": "port", "stage": "Mac记录浏览", "spec": "用户明确：Mac“录音资料库”主要定位为日常回顾，参照手机端时间优先的浏览方式（按天／月归类、总结与转写优先，不暴露原始ID等工程细节）；剪辑、标记、重新转写、分段恢复、官方云队列等测试与诊断功能整体移入单独的开发者页面，日常页面不再平铺。回顾内容来源与具体布局待下一步确定；视图实现auto-default。", "file_path": "Sources/OpenRayneoBridge/RecordingLibraryPanel.swift", "last_tag": ""}, {"id": "mac_review_source", "label": "合并Mac本机录音与手机持久副本并标注来源", "status": "solid", "type": "port", "stage": "Mac记录浏览", "spec": "已实现并收口：Mac日常回顾按天合并Mac本机录音与手机同步到Mac的持久副本（标注手机／Mac来源，跨零点按区间归入各天），左侧日程＋日总结、右侧摘要／说话人分段对话／播放；手机记录只读，原音经既有/v1/records/audio按需获取。剪辑、标记、重转写、分段恢复、官方云队列和原始ID移入单独的“录音开发者工具”页。", "file_path": "Sources/OpenRayneoBridge/RecordingLibraryPanel.swift", "last_tag": ""}], "inner_edges": [{"from": "mac_recording_library", "to": "mac_review_source", "contract": "日常回顾页面展示的记录集合与来源标识"}], "entry_children": ["mac_recording_library"], "exit_children": ["mac_review_source"]}], "edges": [{"from": "platform_access_and_transport", "to": "companion_task_boundary", "contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义", "auto_contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义", "members": [{"from": "core_transform", "to": "builtin_capability_boundary", "contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义"}]}, {"from": "platform_access_and_transport", "to": "native_assistant_agent", "contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织", "auto_contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织", "members": [{"from": "core_transform", "to": "official_capability_organization", "contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织"}]}, {"from": "companion_task_boundary", "to": "speaker_identity_pipeline", "contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果", "auto_contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果", "members": [{"from": "builtin_capability_boundary", "to": "speaker_registry", "contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果"}]}, {"from": "platform_access_and_transport", "to": "audio_capture_and_summary", "contract": "已启用的官方全天智记模式输出的音频与状态事件", "auto_contract": "已启用的官方全天智记模式输出的音频与状态事件", "members": [{"from": "entry_input", "to": "mobile_all_day_processing", "contract": "已启用的官方全天智记模式输出的音频与状态事件"}]}, {"from": "audio_capture_and_summary", "to": "cross_device_record_sync", "contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求", "auto_contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求", "members": [{"from": "mobile_summary_interaction", "to": "mobile_agent_handoff", "contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求"}]}, {"from": "audio_capture_and_summary", "to": "mac_review_workspace", "contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态", "auto_contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态", "members": [{"from": "speaker_channel_policy", "to": "mac_recording_library", "contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态"}]}]}, "topo_order": ["platform_access_and_transport", "companion_task_boundary", "speaker_identity_pipeline", "native_assistant_agent", "audio_capture_and_summary", "cross_device_record_sync", "mac_review_workspace"], "skeleton": ["platform_access_and_transport"], "next_focus": null, "limits": {"holes": 3, "solids": 7}, "ground_truth": ["[GT-01] (已验证) 用户明确：目前无法自定义眼镜本身的功能；OpenRayneo的主要目的是引出眼镜已有官方功能，再做二次处理。 -\u003e 架构约束：以现有官方功能及已验证接入路径为能力边界；伴侣软件负责能力接入、输出获取、基础二次处理与对外开放。不得假设可修改眼镜固件、增加设备原生功能或存在尚未证实的官方输出。此前增量交付、任务管理等决策均在这个边界内解释。", "[GT-02] (已验证) 用户确认手机本机已有Agent软件，OpenRayneo沿用现有方式暴露本地API即可供其接入。 -\u003e 架构约束：手机原生助手采用本机API与本机Agent对接；Agent负责对话理解、回复及其自身模型或网络服务。OpenRayneo无需为此另建远程Agent实时接入路径。", "[GT-03] 用户已授权按已确认架构开发，可委派子代理并行。图中早期“仅规划／后续实施”是原决策阶段描述；当前实现见下方快照及代码。solid表示决策已确定，构建、接口验证和实际质量分别记录。保留用户已有未提交工作。", "[GT-04] (已验证) 用户明确更新说话人处理策略：眼镜双通道输入的通道1默认属于本人，只对通道2做声纹匹配和说话人分段；全天智记默认回传混合声音，需要对完整混合音频运行说话人处理。2026-11-20用户补充：“小雷小雷”基本只有本人会喊，原生唤醒轮按A方案整轮默认本人，不做声纹（插话他人亦归本人，属已接受代价）。 -\u003e 架构约束：双通道必须保留并消费两路：本人通道走ASR与固定本人归属，环境通道走ASR与声纹/分段；按真实输入模式区分全天智记混合单声道，禁止把所有单声道输入默认当本人。音频落盘、延迟补齐、转写来源、时间锚点和Agent交付保持通道出处与旧资料兼容。", "[GT-05] 原生“小雷小雷”连续交互复用本机Agent对话。录音记录、任务、wakeID／SID和Agent会话身份分别管理，回复核对当前轮次；显式“新建对话”轮换身份，取消仅影响归属请求。", "[GT-06] 用户明确要求Mac每次原生capture自动保存最近一轮完整WAV，直接用于比对。独立于ASR确认流，无arm／等待窗口或额外60秒保存截断；下一完整轮成功后旧音频Trash，异常轮保留上一有效latest并区分captureID。", "[GT-07] 用户明确以`.arch/`为项目核心文档，只保留少量操作与合同说明。常规文档收敛到根`README.md`、`README.en.md`、标准开源社区文件（`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`.github/`模板）、运行指南、核心协议和同步契约；核心单元测试（`Tests/`与`android/app/src/test/`）作为授权回归基线保留，代码按职责拆分为内聚模块（单文件建议≤600行，不向单体文件堆叠）。更新现有事实／节点，停止新增逐轮报告和重复架构图。六个核心文件由主Git按普通文件跟踪，`.arch/.git`影子库仅本机保留并忽略。", "`Sources/OpenRayneoBridge/`：协议编解码与双链路传输（`ProtocolCodec.swift`、`BLEReadinessSession.swift`、`RFCOMMTransport.swift`、`BridgeController.swift`、`LocalHTTPServer.swift`）、记录副本、原生助手、声音分析、双语同步（`AppLanguage.swift`）与桌面API；`Sources/AssistantCore/`：助手引擎；`Drivers/OpenRayneoAudio/`：CoreAudio HAL v0.3.0驱动。", "`android/app/src/main/java/com/openrayneo/android/`：手机服务、音频／人物／记录、API与同步、双语与官方App切换（`AppLanguage.kt`、`BleIdentityGate.kt`、`AppSwitcher.kt`）；`integrations/dsh-go/`：外部Agent适配；`Tests/`与`android/app/src/test/`：授权核心单测基线与跨端协议测试向量。", "`assets/models/rayneo-io.glb`／`.usdz` 是按官方配对图与教学动画重建的外观模型，尺寸按图估算。界面实时渲染该模型并随连接状态动作（未连接折叠镜腿、连接中展开并闪灯、已连接点亮镜片HUD，可拖动旋转）：Mac设备卡用SceneKit读usdz，Android欢迎页、配对引导和眼镜首页用Filament 1.75.1读glb（1.76起要求compileSdk 37）。", "[核心协议](../docs/protocol.md)维护消息／连接合同及原始逆向索引；[运行指南](../docs/runbook.md)维护构建、安装、故障恢复；[API技能](../.agents/skills/openrayneo-api/SKILL.md)维护精确HTTP参数。", "唯一旧源差分仍在Ubuntu `openrayneo-lab`归档；`analysis/`保留原始逆向证据、模型实验源和本机指标，构建产物与用户Library资料分别管理。协议／CLI的已发送、设备确认与佩戴可见效果分别核验。"], "graveyard": ["❌ [节点 core_transform / 轻量无状态网桥] 废弃原因：当前伴侣承担基础音频／ASR、记录、同步及Agent接入；仅无状态转发不足以完成这些职责，语义决策仍交外部Agent。", "❌ [节点 entry_input / 手机优先连接网关] 废弃原因：改为两端独立接入，Mac侧重扩展／测试，手机侧重日常与全天；记录按已确认同步路径交换。", "❌ [节点 api_gateway / 单一接入节点] 废弃原因：拆开设备控制、本机Agent与记录同步职责。当前设备／Agent使用回环Bearer，手机LAN同步为独立入口和凭据。", "❌ [节点 speaker_channel_policy / 离线先切8秒VAD再独立聚类] 废弃原因：丢失连续上下文、全局成员关系，短段被抛弃且局部重叠污染整段。离线改连续SDK分析、保留短区间与真实交集；实时8秒调度仍需单独验证。", "❌ [节点 speaker_channel_policy / 原生原音只靠确认流或手动arm] 废弃原因：ASR确认后原音丢失，等待窗口又错过用户实际发言。按用户要求每轮自动保存最近完整WAV，结束后直接比对，旧文件Trash。", "❌ [节点 speaker_channel_policy / 绑定人物只复制匿名参考] 废弃原因：相同声音作为两个候选自我竞争导致拒认。显式绑定退休已知来源匿名，保留历史ID；只去完全相同的重复参考，不按高相似度自动合并人。"]}</script>
+<script id="arch-data" type="application/json">{"seed": "OpenRayneo：雷鸟智能眼镜的macOS/Android伴侣工作台与本地Agent交互系统\n引出眼镜已有官方功能，完成基础处理与本机Agent接入；Mac侧重扩展和测试，手机侧重易用与全天记录。架构节点、事实与取舍以本目录为核心，操作与协议保留少量独立合同。", "step": 187, "generated_at": "2026-12-09 22:21", "topology": "pipeline", "config": {"preset": "standard", "default_topology": "pipeline", "max_depth": 2, "max_chain_len": 6, "max_hub_degree": 6, "max_cycle_len": 5, "max_active_holes": 3, "max_unfolded_solid": 7, "auto_bridge_limit": 4, "allow_feedback": true, "global_fact_char_limit": 3000, "mode": "advanced"}, "graph": {"step": 187, "nodes": [{"id": "platform_access_and_transport", "label": "双端独立接入、设备协议通道与HUD输出底座", "status": "super_node", "type": "super_node", "stage": "双端接入与设备协议", "spec": "Mac（扩展/测试/本机Agent）与Android（日常/全天记录）各自独立直连眼镜；基于官方能力边界封装BLE/RFCOMM协议编解码与单字节滑窗重同步（ProtocolCodec/BLEReadinessSession/RFCOMMTransport/BridgeController）、Mac回环HTTP API（LocalHTTPServer）、CoreAudio HAL v0.3.0隐藏sink驱动、双端中英i18n与眼镜语言/唤醒词双向同步、BleIdentityGate MTU防护、官方App切换及显式HUD渲染。", "file_path": "", "last_tag": "", "children": [{"id": "entry_input", "label": "Mac扩展测试端与手机全天易用端", "status": "solid", "type": "port", "spec": "用户确认双端分工：Mac侧重本机Agent、脚本、工作流扩展和测试；Mac全天智记/全天智能记录主要是测试入口，验证官方事件、音频接入及伴侣处理链，无需按日常用户使用规划成品记录体验。手机侧重易用性与全天能力，自动保存、转写官方全天智记输出，并内建模型总结；全天智记时间线与其他独立记录统一按日程浏览，支持天/月等粒度。双端独立直连、按场景切换，不以手机中转Mac。接口、界面与功能按各端定位设计；不假设新增眼镜功能。仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#1"]}, {"id": "cross_device_relationship", "label": "双端独立直连与按场景切换", "status": "solid", "type": "port", "stage": "双端协作", "spec": "用户选择A作为主要使用路径：Mac与手机独立使用，各自在使用时直连眼镜；日常以手机提供易用与全天能力，扩展、外部Agent工作流和测试时使用Mac。使用时按场景切换眼镜连接；不以手机中转Mac请求为主架构，不要求两端常驻互相依赖。不推断眼镜支持多端同时连接，切换自动化与数据同步未决定。两端按官方能力组织并挂接伴侣端二次处理；仅记录目标架构，不修改业务实现。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "api_gateway", "label": "Mac本机Agent回环API、CoreAudio驱动与双语工作台", "status": "solid", "type": "port", "spec": "Mac面向本机Agent、脚本与工作流提供回环HTTP API（独立于LocalHTTPServer.swift，具备非阻塞503保护与15s读写超时）与Bearer鉴权；配套CoreAudio HAL驱动v0.3.0（Drivers/OpenRayneoAudio/，隐藏sink1/sink2、公开channel1/channel2、64位C11原子环、Universal Binary），并支持中英双语界面及与眼镜系统语言/唤醒词双向同步（AppLanguage.swift）。不提供远程云端Agent直接接入。", "file_path": "Sources/OpenRayneoBridge/LocalHTTPServer.swift", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "core_transform", "label": "官方能力接入、双语同步与二次处理平台", "status": "solid", "type": "port", "spec": "引出眼镜已有官方功能再做二次处理，不假设修改固件或新增设备原生能力。双端独立直连并共享协议测试向量（Tests/Fixtures/protocol-vectors.json）；含Mac模块拆分与CoreAudio v0.3.0、Android BLE MTU空引用防护（BleIdentityGate.kt）、官方RayNeo App切换（AppSwitcher.kt）、双端中英双语界面与眼镜语言（language_change）/唤醒词（set_ai_wakeup_word）双向同步，以及核心回归单测基线（Tests/与android/app/src/test/）。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "rfcomm_framer", "label": "MTU分段写入、单字节滑窗重同步与跳帧防积压管道", "status": "solid", "type": "port", "spec": "底层按channel.getMTU()分片同步写入，接收侧采用单字节滑窗与前瞻CRC校验重同步，区分眼镜超时未应答与显式拒绝；上层高频字幕与画面采用单帧覆盖与去重跳帧，不等待应用业务ACK。Mac实现已由原单体main.swift拆分为ProtocolCodec.swift、BLEReadinessSession.swift、RFCOMMTransport.swift与BridgeController.swift。", "file_path": "Sources/OpenRayneoBridge/RFCOMMTransport.swift", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#2", "docs/protocol.md#3"]}, {"id": "final_output", "label": "显式指令HUD渲染端", "status": "solid", "type": "port", "spec": "严格按NormalizedGlassCommand指令直推渲染；字幕整行替换，提示卡片按需刷新；显示留存与清屏生命周期完全由外部显式控制", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#4", "docs/protocol.md#10"]}], "inner_edges": [{"from": "core_transform", "to": "rfcomm_framer", "contract": "MTUFrameChunk: {chunk_seq: Int, total_chunks: Int, payload: Bytes, requires_ack: Bool}"}, {"from": "rfcomm_framer", "to": "final_output", "contract": "RFCOMMRawChunkStream: {mtu_chunk: Bytes, write_sync: Bool, drop_stale: Bool}"}, {"from": "entry_input", "to": "api_gateway", "contract": "LocalCapabilityRequest: 本机调用方通过回环接口提交经鉴权的官方能力或基础处理请求"}, {"from": "api_gateway", "to": "core_transform", "contract": "AuthenticatedCapabilityRequest: 官方能力调用、数据获取、任务控制或基础处理请求"}, {"from": "entry_input", "to": "cross_device_relationship", "contract": "双端按官方能力协作；独立接入或手机中转待用户选择"}], "entry_children": ["entry_input"], "exit_children": ["cross_device_relationship", "final_output"]}, {"id": "android_navi", "label": "高德导航通知跟随（已实现）", "status": "solid", "type": "port", "spec": "已实现：Android监听高德地图（com.autonavi.minimap）导航通知，解析转向／距离／路名，经字幕0x13以20×5 Unicode防越界网格显示，支持环岛／匝道／掉头／到达；适用驾车等任意高德导航，需OpenRayneo持有眼镜连接。", "file_path": "android/app/src/main/java/com/openrayneo/android/NavigationNotifications.kt", "last_tag": "", "stage": "导航", "impl": "built"}, {"id": "ascii_video", "label": "26x7字符视频引擎", "status": "fog", "type": "port", "spec": "本地视频全角灰度字符映射与字幕整帧替换", "file_path": "", "last_tag": ""}, {"id": "speaker_identity_pipeline", "label": "说话人分段、跨记录声纹档案与延迟补齐管线", "status": "super_node", "type": "super_node", "stage": "声纹身份与分段策略", "spec": "转写与说话人分析共同完成后合并交付；未知与混叠明标注照常交付、全天转写长期保留；自动维护跨记录未命名人物档案并支持批量历史纠正与派生刷新标记；资源受限时优先保存原始音频并延后补齐完整分析。", "file_path": "", "last_tag": "", "children": [{"id": "speaker_registry", "label": "转写与说话人分析结果一起交付", "status": "solid", "type": "port", "spec": "用户选择A：手机端每段已识别文字等待对应时间范围的说话人分析完成，再连同说话人归属结果一起交付记录浏览界面与本机Agent。此项锁定交付时机，接受等待说话人处理的延迟，不采用文字先交付后补身份作为默认体验。分析完成可能得到已确认、未知或混叠等结果，不预设必须匹配到登记人物才算完成；未确认结果的交付与保留策略待后续选择。音频保存独立于此交付门槛，按既有记录目标执行。复用现有手机本地声纹与Diarization基线；不依赖旧骨传导麦假设。具体库、阈值、内部处理和关联机制auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": "", "stage": "手机说话人处理", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "speaker_unresolved_policy", "label": "未知与混叠结果明确标记并照常交付", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：转写与对应说话人分析均完成后，即使归属仍未知或出现多人混叠，也保留文字并明确标记未知/混叠，正常交付手机记录界面与本机Agent，后续允许纠正。未确认身份不作为移入待确认列表或阻断交付的默认门槛。原始音频遵循既定保存策略，独立于声纹确认。此次决定未知/混叠结果的交付方式，不擅自决定全天记录对本人/其他人的总体保留范围，也不强行给未知声音命名。具体机制auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "speaker_identity_scope", "label": "自动建立跨记录未命名人物档案", "status": "solid", "type": "port", "stage": "手机人物身份", "spec": "用户选择B：手机软件自动维护未命名人物档案，尝试将不同记录中的相似声音关联为同一人物，用户之后可以命名、纠正并处理错误合并或拆分。保留记录内说话人标签与跨记录人物身份的关联，未知和混叠仍按已确认策略明确标记交付；自动关联不要求每个声音都匹配已有档案。复用已有本地声纹提取与登记人物匹配基线，跨记录自动档案及纠错关联为目标扩展。本人/其他人文字的长期保留范围待单独确定；阈值、样本更新和内部机制auto-default。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "lifelog_speaker_retention", "label": "全天智记长期保留全部可获取转写", "status": "solid", "type": "port", "stage": "全天记录保留策略", "spec": "用户选择A：用户启用全天智记期间，可获取的本人、其他人及未知/混叠转写均进入长期记录，保留来源、时间及说话人归属状态，供时间线、总结、同步与Agent按需读取。身份是否确认不作为长期文字保存门槛。需要调整当前DAILY仅长期保存稳定本人文字及裁减其他旧片段的规则，复用已有加密记录库。原始音频按此前已定的全天保存与按需同步策略执行。此项确定默认内容覆盖范围，保留期限具体数值、用户删除和同步删除传播尚未另行拍板。本轮仅做计划设计，不修改业务代码。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "transcript_speaker_granularity", "label": "按说话人变化组织发言段", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：手机转写目标按说话人变化组织发言段，尽可能将各段文字关联对应说话人及跨记录人物身份；对多人交替、混叠或时间对齐不足的部分明确保留未确认/混叠标注，不强行归给单一人物。复用已有Diarization时间段与ASR基础，调整现有按整句占时主导speaker的归属逻辑，实施前核查ASR细粒度时间戳及对齐能力。沿用先完成转写与说话人分析再合并交付、未知混叠可见、全部可获取转写长期保留的既定决策。算法、库和内部阈值auto-default，本轮仅做计划设计。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "speaker_correction_scope", "label": "批量纠正选定关联历史与标记派生结果刷新", "status": "solid", "type": "port", "stage": "手机人物身份", "spec": "用户选择A：人物命名、误合并或拆分纠正时，提供可查看影响范围的入口，批量更新用户选定的关联历史发言归属；依赖该归属的总结及Agent派生结果标记需刷新，按原有各自生成职责处理。原始音频与ASR文字内容保留，纠正的是人物归属和关联；更正通过已确认的相遇同步路径传递，具体版本与冲突机制auto-default。不默认将部分被选中的发言更正扩展为重写该人物的所有记录。沿用已确认的跨记录自动档案、未知混叠照常交付与全天全部可获取转写保存策略。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}, {"id": "speaker_processing_budget", "label": "资源受限时保留音频并等待完整分析交付", "status": "solid", "type": "port", "stage": "手机说话人处理", "spec": "用户选择A：出现处理积压、低电量或发热而需要放缓处理时，优先按既定策略保存可获取原始音频，允许文字延后可见；仍在相应转写与说话人分析均完成后一起交付界面和本机Agent，不自动降级为先交文字后补人物。处理能力恢复后补齐未完成内容。分析完成但身份未知或混叠的片段照常带标注交付。沿用全部可获取转写长期保存、跨记录自动人物关联与批量历史纠正。具体资源调度、模型、阈值和内部机制auto-default；设备实际吞吐/功耗尚待实测，不承诺无限容量或固定延迟。本轮仅做计划设计，不修改业务实现。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}}], "inner_edges": [{"from": "speaker_registry", "to": "speaker_unresolved_policy", "contract": "已完成转写与说话人分析的片段，连同已确认/未知/混叠标注照常交付"}, {"from": "speaker_unresolved_policy", "to": "speaker_identity_scope", "contract": "已完成的说话人片段及其可用声纹特征，建立记录内标签到跨记录未命名人物的可纠正关联"}, {"from": "speaker_identity_scope", "to": "lifelog_speaker_retention", "contract": "记录启用期间带时间/来源/说话人或未知混叠状态的全部可获取转写，进入长期记录"}, {"from": "lifelog_speaker_retention", "to": "transcript_speaker_granularity", "contract": "按说话人变化关联的发言时间段与转写文字，携带已确认或未知/混叠标注"}, {"from": "transcript_speaker_granularity", "to": "speaker_correction_scope", "contract": "用户确认的人物纠正及选定历史发言集合，更新归属并标记相关派生内容需刷新"}, {"from": "speaker_correction_scope", "to": "speaker_processing_budget", "contract": "原始音频按策略保存，转写与说话人分析完成后交付合并结果；资源受限时积累待处理内容并补齐"}], "entry_children": ["speaker_registry"], "exit_children": ["speaker_processing_budget"]}, {"id": "weather_market", "label": "第三方天气与行情", "status": "fog", "type": "port", "spec": "Open-Meteo天气与腾讯行情卡片", "file_path": "", "last_tag": ""}, {"id": "companion_task_boundary", "label": "伴侣基础二次处理与独立任务增量交付", "status": "super_node", "type": "super_node", "stage": "伴侣能力与任务交付", "spec": "伴侣端在官方功能边界内承担录音保存、ASR转写、字幕准备及手机端内建总结；任务状态独立于外部Agent连接生命周期，结果产生过程中增量可读并支持历史查询。", "file_path": "", "last_tag": "", "children": [{"id": "builtin_capability_boundary", "label": "按端定位的伴侣侧二次处理", "status": "solid", "type": "port", "stage": "软件能力", "spec": "以已验证可获取的官方功能输出为输入，伴侣端提供录音保存、转写、字幕准备等基础处理，官方原始输出与伴侣派生结果明确区分。Mac面向本机Agent和工作流进行组合及任务理解，全天记录侧重测试。用户进一步确认手机作为易用全天伴侣，内建调用模型生成记录总结，作为原先仅内建基础处理原则的端侧扩展；手机日常使用无需依赖外部Agent。所有回显与控制限于已接入的官方模式；仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "basic_task_lifecycle", "label": "伴侣端独立管理处理任务", "status": "solid", "type": "port", "stage": "软件能力", "spec": "用户选择任务独立于外部Agent：对明确启动且有已验证官方能力支持的任务，由伴侣软件管理状态，Agent断开后继续处理，直到明确停止。提供任务状态与停止入口。此决策不保证眼镜在蓝牙断开或固件模式切换后仍持续输出；设备侧生命周期遵循官方模式的实际行为。设备断开、软件退出等异常情形尚未讨论。仅记录目标架构。", "file_path": "", "last_tag": ""}, {"id": "task_result_access", "label": "增量交付与历史读取", "status": "solid", "type": "port", "stage": "结果交付", "spec": "用户选择A：外部Agent在结果产生过程中即可增量获取，之后也能读取已保存历史。仅对官方已开放且当前接入路径可获取的输出及伴侣端派生结果交付；不假设眼镜输出原生转写。伴侣端转写若使用可获取的音频，其文字结果按产生时机增量交付。具体传输机制auto-default。本轮仅记录目标架构。", "file_path": "", "last_tag": ""}], "inner_edges": [{"from": "builtin_capability_boundary", "to": "basic_task_lifecycle", "contract": "基础处理任务的启动、查询与停止请求；调用方连接生命周期独立于任务生命周期"}, {"from": "basic_task_lifecycle", "to": "task_result_access", "contract": "伴侣端任务状态与可获取的官方输出或派生结果；生成时增量可读并可读取已保存历史"}], "entry_children": ["builtin_capability_boundary"], "exit_children": ["task_result_access"]}, {"id": "native_assistant_agent", "label": "原生助手接入、跨轮会话复用与本机Agent路由", "status": "super_node", "type": "super_node", "stage": "原生助手与本机Agent", "spec": "按官方能力组织入口与回写；原生唤醒通过本机回环API与DSH 0.1.8接入本机Agent，跨wake复用持久对话上下文并隔离独立任务/wakeID/SID取消边界，等待、轻提示与任务路由策略统一归本机Agent。", "file_path": "", "last_tag": "", "children": [{"id": "official_capability_organization", "label": "按官方能力组织并挂接二次处理", "status": "solid", "type": "port", "stage": "能力组织", "spec": "用户选择A：软件以眼镜已有官方能力为功能骨架，如原生助手、全天智记、字幕或提示、原生录音及设置；每项能力明确记录入口、可获取输出、可用回写通道与限制，并在该能力下挂接伴侣端基础二次处理。跨能力任务组合由用户或外部Agent完成。功能名称和分组应以实际接入验证为准，不将官方模式等同于可任意自定义的设备功能。实现细节auto-default。本轮仅做架构共创。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "native_assistant_mobile_role", "label": "原生助手通过本机API对接外部Agent", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户选择由外部Agent生成原生助手回复，并明确手机本机已有Agent软件，暴露现有本地API供其调用即可。手机通过官方唤醒/轮次与音频通道接入，提供音频与基础转写及按官方轮次回写外部回复；本机Agent负责一般对话理解、回复和编排。Mac侧同样面向本机Agent、脚本与工作流扩展测试。手机内建记录总结保留，记录问答交Agent；跨端记录沿用手机电脑相遇同步。所有设备侧行为限于已有官方能力。实现细节auto-default，本轮仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "mobile_live_agent_access", "label": "手机本机Agent通过现有API与任务通路接入", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户明确手机本机已有Agent软件，沿用现有方式暴露本地API即可。远端Android33归档核查已有回环API，提供状态、工具、任务、记录查询与DSH领取/进度/结果回传；DSH是手机本机Agent引擎适配，伴侣端负责蓝牙音频、基础转写和官方回复回写。用户已选所有语音响应的等待/轻提示/任务策略由本机Agent决定；应用现有Decision分流与通用hint生成属于后续实施时需调整的现状。手机内建记录总结保留，跨端记录相遇同步既定。远端归档为开发证据，未进行本轮实机验收。本轮仅记录目标架构，不修改业务实现。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "native_agent_session_reuse", "label": "原生唤醒复用本机Agent对话", "status": "solid", "type": "port", "stage": "原生助手能力", "spec": "用户明确先修复小雷小雷每次交互新建DSH session的问题：原生助手连续交互与后续唤醒复用已有Agent对话及上下文，任务ID/录音记录/wakeID仍独立，迟到结果不能写新轮次。显式新对话或会话确已不可用时才按明确机制开新对话；同一复用对话内有序运行，取消不误杀其他轮次。具体会话键、持久映射、有效性与SDK接入auto-default；不改变声纹/分段模型与阈值。本轮随后准备电脑上的真实失败录音调试。", "file_path": "integrations/dsh-go", "last_tag": "node-native_agent_session_reuse-s95", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#5"]}, {"id": "voice_routing_responsibility", "label": "语音响应策略统一由本机Agent决定", "status": "solid", "type": "port", "stage": "语音策略边界", "spec": "用户选择B：原生助手、全天智记、实时双麦等语音入口产生的可用输入，由伴侣端完成接入、音频与基础转写、事件及任务交付和官方能力回写；等待、轻提示、是否执行任务及回复内容的策略统一由本机Agent决定。目标架构不再由伴侣应用先调用Decision服务做wait/hint/agent业务分流，也不在应用保留该链路的通用轻提示生成。现有API与任务通路沿用为接入基础，所需策略迁移只在后续明确实施时进行。手机内建记录保存、转写、滚动总结、日总结、独立记录总结与日程浏览继续保留；记录问答交Agent。所有设备行为依托已有官方能力。仅记录目标架构。 | [人工微调: 同步PR #7 Sources目录模块拆分与双语唤醒词支持，语音路由边界不变]", "file_path": "Sources", "last_tag": "manual-voice_routing_responsibility-s126", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#5"]}], "inner_edges": [{"from": "official_capability_organization", "to": "native_assistant_mobile_role", "contract": "官方原生助手的唤醒/轮次、音频与现有回复回写通道；对话回复由外部Agent提供"}, {"from": "native_assistant_mobile_role", "to": "mobile_live_agent_access", "contract": "手机本机Agent经已有回环API或任务领取/结果回传接口协作，伴侣应用执行官方设备能力"}, {"from": "mobile_live_agent_access", "to": "native_agent_session_reuse", "contract": "本机Agent对话身份跨原生交互复用，独立任务与当前wakeID/SID保持回写和取消边界"}, {"from": "native_agent_session_reuse", "to": "voice_routing_responsibility", "contract": "本机Agent对话身份跨原生交互复用，独立任务与当前wakeID/SID保持回写和取消边界"}], "entry_children": ["official_capability_organization"], "exit_children": ["voice_routing_responsibility"]}, {"id": "official_audio_access", "label": "? 官方音频能力的对外开放范围", "status": "fog", "type": "port", "stage": "官方语音能力", "spec": "在按官方能力组织的骨架下，聚焦原生助手和全天智记已可取得的音频。待用户决定：外部调用方可按需获取音频与伴侣端转写，自选二次处理链；还是由伴侣软件统一转写、主要对外提供文字。按需使用，传输格式与协议auto-default；仅规划已有官方音频接入，不假设新增眼镜能力。", "file_path": "", "last_tag": ""}, {"id": "audio_capture_and_summary", "label": "全天采集、双通道声纹自学习与日程总结", "status": "super_node", "type": "super_node", "stage": "全天采集与日程总结", "spec": "双通道ch1默认本人、ch2走声纹与分段，原生唤醒整轮默认本人并自动增量更新本机本人声纹档案（默认门槛0.50，向量不出本机），全天智记混合声道全量分段；按入口分型组织时间线与独立记录，手机内建滚动总结＋日总结并按天/月日程浏览，问答交外部Agent。", "file_path": "", "last_tag": "", "children": [{"id": "mobile_all_day_processing", "label": "全天智记自动保存与增量转写", "status": "solid", "type": "port", "stage": "手机全天能力", "spec": "用户选择A作为手机默认体验：用户启用眼镜已有官方全天智记模式后，手机自动接收可获得的分块音频，保存并转写；文字随实际处理进度增量可查，历史结果可读取。手机面向易用性与全天能力，运行不依赖Mac或外部Agent保持在线。转写在伴侣端完成，不假设眼镜原生输出文字或新增眼镜功能。具体本地或云端处理机制、后台运行表现与资源开销待实现阶段核查；本轮仅记录目标架构。 | [人工微调: 社区合入PR #7：Android加固（AppSettings非破坏性Keystore/BleIdentityGate MTU修复/AppSwitcher切回官方App/高德20x5网格/中英i18n与眼镜语言唤醒词同步）及7套JUnit4单测]", "file_path": "android/app/src/main/java/com/openrayneo/android", "last_tag": "manual-mobile_all_day_processing-s125", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#7", "docs/record-sync-contract.md#4"]}, {"id": "speaker_channel_policy", "label": "双通道本人/环境分工、原生唤醒默认本人并自动更新本人声纹、全天混合全量分段", "status": "solid", "type": "port", "stage": "语音基础处理", "spec": "用户已决定：眼镜双通道输入中，通道1固定默认本人，做转写及时间关联；通道2运行声纹识别和说话人分段并与转写对齐。2026-11-20用户补充：“小雷小雷”原生唤醒基本只有本人会喊，原生唤醒轮整轮默认本人（identityBasis native_wake_self），只做VAD与转写、不跑声纹和分段；轮内他人插话亦归本人，属已接受代价。同日用户确认：唤醒轮音频用来自动更新本机本人声纹档案，免去主动登记——轮结束后后台按登记切片提取，无档案时累计一致人声≥10秒、≥3段且占待定总量≥50%才建档，已有档案只收与档案top-3≥0.50的片段，自动样本最多10个先进先出，不替换手动样本；默认开启可关，可清除自动样本；Mac与手机各自独立，向量不出本机。全天智记回传混合声音，对完整混合输入运行声纹与分段。其他单声道输入按实际入口处理，不能仅因只有一个声道就默认本人。双路采集与按需保存、资源受限后补齐、来源通道/身份依据、历史纠正和同步需贯通；已取得的文字仍等待对应身份处理完成后交付，默认本人的通道无需等待无意义的声纹计算。具体队列、格式、调度与界面机制auto-default；旧单声道资料与旧声纹档案兼容（旧原生记录保留full_speaker）。 | [人工微调: 唤醒轮自动更新本人声纹：Mac LocalVoiceSelfLearning（DesktopChannelRound收ch1原音，finish后串行后台学习、Keychain写入在MainActor、写前重读）；Android SelfVoiceLearning＋ConversationController learner（仅NATIVE_SELF实时轮，排除登记／补齐／重放）；autoSamples/autoPending只留在本人、导出剥离；设置开关与清除自动样本；独立审查6项已修] | [人工微调: Mac实机首轮唤醒学习已写入档案；学习结果另存UserDefaults并显示在本机声音档案面板、写os日志，避免原生会话结束后ASR日志关闭而丢失] | [人工微调: Android38／1.2.0-beta.5出包（同签名覆盖37），含唤醒轮自动更新本人声纹；运行指南与架构事实同步] | [人工微调: Codex审查修复：Mac学习按代际失效（手动改档/开关变更后旧轮不写）、bootstrap保持采集顺序；Android学习改由原始实时PCM喂入（ASR延后也学习）并限流、清除/合并即丢弃缓冲、合并原子写、登记保存到合并目标；Filament失败回退静态图；发布v1.2.0-beta.5] | [人工微调: Android release 改用 OpenRayneo 正式密钥并以 APK v3 轮换 lineage 从原开发签名过渡（v3-only），模拟器验证原位升级保留数据] | [人工微调: 社区合入PR #7：Mac拆分main.swift为6模块、CoreAudio v0.3.0隐藏sink驱动、HTTP/BLE/RFCOMM加固与双端中英语言/唤醒词双向同步]", "file_path": "Sources", "last_tag": "manual-speaker_channel_policy-s124", "impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#6", "analysis/speaker-debug-2026-11-16/case.json#thresholdCalibration", "analysis/speaker-debug-2026-11-16/case.json#realtimeDualAIConversation", "analysis/speaker-debug-2026-11-16/case.json#selfLearningRepro", "docs/record-sync-contract.md#4"]}, {"id": "mobile_record_organization", "label": "按入口分型的记录与日程浏览", "status": "solid", "type": "port", "stage": "手机记录组织", "spec": "用户明确采用按入口区分的混合记录模型：全天智记入口呈现连续时间线与总结；其他单独启用的记录入口，每条记录保留独立时间、对应内容及总结。统一提供类似日程表的按时间段分类浏览，支持按天、按月等时间粒度切换。总结的生成方、触发时机、日历聚合范围尚待确定；支持展示总结并不预先决定将任务理解内建。手机侧记录组织不改变眼镜官方采集模式。具体数据结构与视图实现auto-default；仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#3"]}, {"id": "mobile_summary_responsibility", "label": "手机内建记录总结", "status": "solid", "type": "port", "stage": "手机总结能力", "spec": "用户选择A：手机应用直接调用配置的模型生成记录总结，负责总结与记录内容、入口来源及时间的关联管理，用户无需另外接入外部Agent；这是手机易用性定位下对原先基础处理边界的明确扩展。全天智记采用时间线与总结，其他独立记录保留自己的时间、内容与总结，统一按天/月等日程视图浏览。用户同时明确Mac的全天智能记录主要作为测试入口，无需规划实际日常用户体验；可用于验证接入和处理链。总结生成时机待下一步决定，具体实现auto-default；仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "mobile_summary_timing", "label": "滚动总结与收尾日总结并存", "status": "solid", "type": "port", "stage": "手机总结能力", "spec": "用户选择A+B：手机全天智记过程中随新增转写滚动更新当前总结，并在当天结束后生成完整日总结；其他单独启动的记录在结束后自动生成该条记录总结。滚动总结与日总结是同一记录体系内不同阶段/范围的派生结果，保留与来源内容和时间范围的关联，统一在时间线及日程浏览中呈现。具体更新时间间隔、收尾调度、模型与存储实现auto-default；不扩展为Mac日常全天记录产品。本轮仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "mobile_summary_interaction", "label": "手机浏览回顾与外部Agent问答", "status": "solid", "type": "port", "stage": "手机记录使用", "spec": "用户选择A，并明确记录问答由外部Agent做：手机内建能力负责记录浏览回顾、时间线、天/月日程视图、总结展示与定位对应内容/音频；用户已批准的滚动总结、日终总结和独立记录总结由手机内建生成。基于记录的提问、跨记录理解与任务推理由外部Agent负责，不在手机记录产品中内建问答。记录如何供外部Agent访问或导出仍待确定；不据此擅自增加远程入口、双端依赖或同步。仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}], "inner_edges": [{"from": "mobile_record_organization", "to": "mobile_summary_responsibility", "contract": "按入口及时间关联的记录内容，供手机应用内建总结能力处理"}, {"from": "mobile_summary_responsibility", "to": "mobile_summary_timing", "contract": "记录新增内容事件、独立记录结束事件及当日收尾事件，供手机生成滚动总结与收尾总结"}, {"from": "mobile_summary_timing", "to": "mobile_summary_interaction", "contract": "带时间与来源关联的转写、总结及音频定位信息，供手机浏览回顾并可交外部Agent使用"}, {"from": "mobile_all_day_processing", "to": "speaker_channel_policy", "contract": "按输入模式与真实通道数分流，输出有通道出处、时间锚点和人物归属的完整发言段及可恢复音频"}, {"from": "speaker_channel_policy", "to": "mobile_record_organization", "contract": "按输入模式与真实通道数分流，输出有通道出处、时间锚点和人物归属的完整发言段及可恢复音频"}], "entry_children": ["mobile_all_day_processing"], "exit_children": ["mobile_summary_interaction"]}, {"id": "cross_device_record_sync", "label": "手机电脑相遇同步与Agent派生结果双向回写", "status": "super_node", "type": "super_node", "stage": "跨端记录同步与回写", "spec": "手机源权威经独立LAN 8767入口与sync token同网相遇同步至Mac持久副本，离线各自积累重连补齐；文字、人物、总结与Agent派生分析/标签默认双向同步，原始音频保留手机按需拉取（见docs/record-sync-contract.md）。", "file_path": "", "last_tag": "", "children": [{"id": "mobile_agent_handoff", "label": "同步记录供电脑Agent按需读取", "status": "solid", "type": "port", "stage": "记录对外开放", "spec": "用户已确认记录通过接口供外部Agent按需读取，并指定手机电脑sync作为交付路径：手机记录、转写、总结同步到电脑侧，电脑本机Agent按日期、时间范围或独立记录读取，用于外部问答和分析。手机独立完成日常保存、转写、总结和日程浏览，Mac侧供本机Agent使用同步数据并保持扩展测试定位。记录同步与两端各自直连眼镜分开设计，Mac本机API接入范围不变。同步具体机制auto-default；是否同步音频、是否允许Agent结果回写待确定。仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#7"]}, {"id": "mobile_agent_reach", "label": "手机电脑记录同步与本机Agent读取", "status": "solid", "type": "port", "stage": "记录对外开放", "spec": "用户选择跨设备Agent使用手机记录，并提出一套手机电脑sync路径即可。目标路径：手机采集、保存、转写并生成总结，记录经同步送达电脑侧，电脑本机Agent通过记录接口读取同步内容做问答与分析。Mac侧继续本机Agent接入，不额外假设需开放远程API；具体同步传输机制auto-default，联网和后台限制在实现阶段核查。两端仍按场景各自直连眼镜，记录同步独立于设备连接切换。Mac直连全天智记入口主要用于测试；同步的手机记录是外部Agent的数据来源。音频同步范围、同步实时程度及Agent结果是否回写尚未确定。仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "agent_result_writeback", "label": "Agent派生结果双向回写", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择B：手机记录、转写和总结同步到电脑，电脑本机Agent按需读取并执行外部问答与分析；Agent可把分析、标签或补充笔记关联到来源记录，经同步返回手机，在记录或日程视图中查看。Agent写回结果按派生内容与来源记录关联，原始采集内容、手机生成总结和Agent补充结果区分管理；未授权泛化为任意覆盖原始记录或删除操作。手机独立完成日常记录处理，Mac直接接入全天智记主要测试，同步副本供本机Agent实际使用。同步实现与版本机制auto-default，本轮仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#5"]}, {"id": "sync_audio_scope", "label": "文字总结默认同步与音频按需获取", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择A：手机电脑默认同步记录来源、时间信息、转写文字、总结及Agent关联的派生结果；原始音频保留手机，用户或Agent需要回听或重处理时按需获取，取得后可供电脑使用。未取得的音频需要可用同步连接。双向派生结果回写沿用既定设计；默认完整复制全部音频不作为主路径。音频缓存保留、删除语义及同步网络可用范围尚未决定，具体传输与存储机制auto-default。本轮仅记录目标架构。", "file_path": "", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#6"]}, {"id": "sync_availability", "label": "相遇同步与离线积累后补齐", "status": "solid", "type": "port", "stage": "记录同步", "spec": "用户选择A：手机与电脑处于同一局域网或直接连接时同步；分开期间各自使用已有本地数据并积累变更，重连后补齐。同步默认包括记录来源与时间、转写文字、总结、Agent关联分析/标签/补充笔记，原始音频按需获取。手机日常记录与总结不依赖电脑在线；电脑本机Agent可读取已同步资料并产生待回传结果。跨网络持续同步不纳入本轮目标。具体发现、传输、增量同步与合并机制auto-default，现实后台限制在实现阶段验证。仅记录目标架构。", "file_path": "docs/record-sync-contract.md", "last_tag": "node-sync_availability-s105", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#1", "docs/record-sync-contract.md#2"]}], "inner_edges": [{"from": "mobile_agent_handoff", "to": "mobile_agent_reach", "contract": "手机记录、转写与总结通过手机电脑同步路径交付；电脑侧本机Agent按记录或时间范围读取"}, {"from": "mobile_agent_reach", "to": "agent_result_writeback", "contract": "Agent读取同步记录并提交关联来源记录的分析、标签或补充笔记，交同步路径返回手机"}, {"from": "agent_result_writeback", "to": "sync_audio_scope", "contract": "默认同步文字记录、总结和关联派生结果；原始音频通过按需请求交付"}, {"from": "sync_audio_scope", "to": "sync_availability", "contract": "同一网络或直接连接下交换本地积累的记录与派生结果变更，并处理按需音频请求"}], "entry_children": ["mobile_agent_handoff"], "exit_children": ["sync_availability"]}, {"id": "personal_brain_workflow", "label": "? 随身大脑工作流的触发体验", "status": "fog", "type": "port", "stage": "外部Agent场景工作流", "spec": "用户提出未来利用平台能力构建日常随身大脑，用于笔试/力扣题辅助及面试提示。设计归属外部Agent场景工作流：外部屏幕截图、采集卡或用户分享作为视觉题目输入，已有眼镜音频通路供对话输入；Agent维护当前题目/对话上下文、按需读取记录并生成适合短显示的提示，再通过OpenRayneo已有官方提示/字幕/回复接口交付。核心平台继续承担官方能力接入、基础处理和本机API，不吸收解题/面试业务策略。待用户选择起步交互：A用户明确请求后提供提示；B持续接收输入并由Agent判断何时主动提示。B需要更多持续资源与干扰管理；具体输入适配和推理机制auto-default，未声明场景已实现。", "file_path": "", "last_tag": ""}, {"id": "mac_review_workspace", "label": "Mac日常回顾与录音开发者工具分栏", "status": "super_node", "type": "super_node", "stage": "Mac记录浏览", "spec": "Mac录音资料库定位日常回顾：按天合并Mac本机录音与手机同步持久副本（标来源，手机记录只读、原音按需经/v1/records/audio拉取）；剪辑、标记、重转写、分段恢复、官方云与原始ID整体收进“录音开发者工具”页。", "file_path": "", "last_tag": "", "children": [{"id": "mac_recording_library", "label": "Mac录音资料库转为日常回顾，测试工具移入开发者页", "status": "solid", "type": "port", "stage": "Mac记录浏览", "spec": "用户明确：Mac“录音资料库”主要定位为日常回顾，参照手机端时间优先的浏览方式（按天／月归类、总结与转写优先，不暴露原始ID等工程细节）；剪辑、标记、重新转写、分段恢复、官方云队列等测试与诊断功能整体移入单独的开发者页面，日常页面不再平铺。回顾内容来源与具体布局待下一步确定；视图实现auto-default。", "file_path": "Sources/OpenRayneoBridge/RecordingLibraryPanel.swift", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}}, {"id": "mac_review_source", "label": "合并Mac本机录音与手机持久副本并标注来源", "status": "solid", "type": "port", "stage": "Mac记录浏览", "spec": "已实现并收口：Mac日常回顾按天合并Mac本机录音与手机同步到Mac的持久副本（标注手机／Mac来源，跨零点按区间归入各天），左侧日程＋日总结、右侧摘要／说话人分段对话／播放；手机记录只读，原音经既有/v1/records/audio按需获取。剪辑、标记、重转写、分段恢复、官方云队列和原始ID移入单独的“录音开发者工具”页。", "file_path": "Sources/OpenRayneoBridge/RecordingLibraryPanel.swift", "last_tag": "", "impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#6"]}], "inner_edges": [{"from": "mac_recording_library", "to": "mac_review_source", "contract": "日常回顾页面展示的记录集合与来源标识"}], "entry_children": ["mac_recording_library"], "exit_children": ["mac_review_source"]}, {"id": "live_interpretation", "label": "双通道双向实时同传（第三方端到端live模型）", "status": "solid", "type": "process", "stage": "实时翻译与同传", "spec": "复用实时字幕0x13入口，ch1与ch2各开一路独立单向会话：ch2对方语言→本人语言，译文写HUD（source_transcript+target_translation）、译音进本人耳机；ch1本人语言→对方语言，译音外放给对方。端到端live同传模型，不做ASR+LLM+TTS级联。串音门控（auto-default）：本人声在ch2仅低约5dB，ch1有人声时ch2不送模型；外放译音期间及尾音屏蔽ch2，防止回灌重译。供应商与译音路由分别待定。", "file_path": "", "last_tag": "", "impl": "planned", "refs": ["docs/protocol.md#6"]}, {"id": "live_provider_adapter", "label": "多供应商实时模型适配层（OpenAI＋Qwen并行）", "status": "solid", "type": "adapter", "stage": "实时翻译与同传", "spec": "统一适配接口，按功能分别选择供应商：同传首批同时支持OpenAI gpt-realtime-translate与Qwen3.8-LiveTranslate（豆包同传2.0、Gemini 3.5 Live Translate作后续扩展）；实时对话首选gpt-live，接口预留其他全双工模型。每家独立BYOK（钥匙串／Keystore）与区域端点；会话中途不自动跨供应商切换，失败直接暴露。实现顺序：OpenAI先（与gpt-live共用鉴权与连接代码），Qwen紧随，同一阶段内交付。仅会话期间上云，云端音频默认不落盘；接入前按各家官方文档核实接口与价格。", "file_path": "", "last_tag": ""}, {"id": "interpretation_audio_route", "label": "本人音频走独立耳机，对方译音走设备外放", "status": "solid", "type": "port", "stage": "实时翻译与同传", "spec": "眼镜无扬声器。给本人：同传ch2方向译音与gpt-live回答走手机／Mac上的独立蓝牙或有线耳机，按媒体用途（Android USAGE_MEDIA／A2DP，不进通话SCO，避免抢话筒与降质）。给对方：同传ch1方向译音固定走设备内置扬声器（Android AudioTrack指定TYPE_BUILTIN_SPEAKER，Mac按输出设备分开引擎）。无耳机时：同传本人方向静音只显示HUD；实时对话退回外放（实测电脑外放在ch1低约21dB，ch1打断仍可用）。外放期间及尾音屏蔽ch2送模型。待实机验收：Android耳机与内置扬声器双路同时输出的厂商策略、眼镜SPP双路上行与耳机A2DP在同一手机蓝牙射频上的共存。", "file_path": "", "last_tag": ""}, {"id": "live_voice_conversation", "label": "实时语音对话：全双工模型前台＋委派本机Agent", "status": "solid", "type": "process", "stage": "实时语音对话", "spec": "第三方全双工实时语音模型（首选gpt-live-1／1.1，委派式后端；备选gpt-realtime-2.1、Gemini Live、豆包实时语音3.0）作语音前台：闲聊与追问直接接话；推理／工具／记忆请求经委派桥交本机Agent（复用native_assistant_agent的phone ID+conversation key+preset会话身份，不另建Agent），结果回前台播报。模型语音进本人耳机（共用译音路由），用户与模型转写写HUD并按入口记录。BYOK、仅会话期间上云。触发入口待定。", "file_path": "", "last_tag": "", "impl": "planned", "refs": ["docs/protocol.md#5"]}, {"id": "live_voice_entry", "label": "实时对话入口：官方实时提示0x17双路会话", "status": "solid", "type": "port", "stage": "实时语音对话", "spec": "实时对话固定走实时提示0x17（独立持续会话，mode conversation），与同传的字幕0x13分开。复用现有开始/暂停/恢复/弱网/退出处理；双路解交错后ch1本人VAD作插话打断依据，ch2按需作环境上下文；提示文本mode4第一栏写用户话、第二栏写模型回答。默认由App/Mac按钮主机开启，可选“小雷小雷，实时对话”语音开关；眼镜端自行开启是否上报主机待实测（遗留未知，不阻塞）。", "file_path": "", "last_tag": "", "impl": "planned", "refs": ["docs/protocol.md#6"]}, {"id": "glasses_native_navigation", "label": "导航双路并行：高德通知跟随＋跳转官方App原生导航", "status": "solid", "type": "process", "stage": "导航", "spec": "两种方式并行由用户选：①高德通知跟随（android_navi，驾车主路径，需OpenRayneo持有眼镜连接）；②跳转官方App原生导航（步行／骑行，复用AppSwitcher：释放眼镜连接→启动com.rayneo.venus(.pub)，用户在官方导航卡片起导；结束后手动切回重连）。两者按连接归属时间互斥。不集成高德SDK、不实现0x20与瓦片HTTP代理，0x20静态还原仅作协议参考。导航入口增加“去官方App导航”提示；官方rayneo.venus.app scheme是否可直达导航页待探测，未确认前只启动主页。", "file_path": "", "last_tag": "", "impl": "planned", "refs": ["docs/protocol.md#4.1"]}], "edges": [{"from": "platform_access_and_transport", "to": "companion_task_boundary", "contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义", "auto_contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义", "members": [{"from": "core_transform", "to": "builtin_capability_boundary", "contract": "CapabilityRequest: 按需调用内建能力；具体输入输出契约待职责边界确定后定义"}]}, {"from": "platform_access_and_transport", "to": "native_assistant_agent", "contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织", "auto_contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织", "members": [{"from": "core_transform", "to": "official_capability_organization", "contract": "已有官方能力的入口、输出与可用回写通道；待确定按能力还是场景组织"}]}, {"from": "companion_task_boundary", "to": "speaker_identity_pipeline", "contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果", "auto_contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果", "members": [{"from": "builtin_capability_boundary", "to": "speaker_registry", "contract": "手机语音输入、会话来源及时间范围；在相应转写与说话人分析均完成后交付合并结果"}]}, {"from": "platform_access_and_transport", "to": "audio_capture_and_summary", "contract": "已启用的官方全天智记模式输出的音频与状态事件", "auto_contract": "已启用的官方全天智记模式输出的音频与状态事件", "members": [{"from": "entry_input", "to": "mobile_all_day_processing", "contract": "已启用的官方全天智记模式输出的音频与状态事件"}]}, {"from": "audio_capture_and_summary", "to": "cross_device_record_sync", "contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求", "auto_contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求", "members": [{"from": "mobile_summary_interaction", "to": "mobile_agent_handoff", "contract": "按日期、时间范围或记录标识读取手机记录内容及总结的请求"}]}, {"from": "audio_capture_and_summary", "to": "mac_review_workspace", "contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态", "auto_contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态", "members": [{"from": "speaker_channel_policy", "to": "mac_recording_library", "contract": "Mac侧原生／全天分段／导入录音，带转写、摘要、标记与来源状态"}]}, {"from": "platform_access_and_transport", "to": "live_interpretation", "contract": "官方实时字幕0x13入口的双路PCM（ch1本人／ch2对方，48k stereo）上行"}, {"from": "live_interpretation", "to": "live_provider_adapter", "contract": "按通道的单向同传会话或全双工对话会话：PCM上行＋会话配置（语言对、供应商、模型ID）"}, {"from": "live_interpretation", "to": "interpretation_audio_route", "contract": "两路PCM：本人方向（译音／回答）与对方方向（译音）"}, {"from": "platform_access_and_transport", "to": "live_voice_conversation", "contract": "实时提示0x17双路会话（由live_voice_entry开启与管理）上行ch1／ch2 PCM；回答文字经0x17 type5 mode4回写HUD"}, {"from": "live_voice_conversation", "to": "interpretation_audio_route", "contract": "两路PCM：本人方向（译音／回答）与对方方向（译音）"}, {"from": "live_voice_entry", "to": "live_voice_conversation", "contract": "0x17会话事件＋双路PCM（ch1本人／ch2环境）→live前台；前台转写与回答→0x17 type5 mode4"}, {"from": "platform_access_and_transport", "to": "glasses_native_navigation", "contract": "用户选择导航方式；高德通知事件或官方App接管眼镜连接"}, {"from": "glasses_native_navigation", "to": "android_navi", "contract": "用户选择通知跟随：高德地图App导航通知→0x13字符网格"}]}, "topo_order": ["platform_access_and_transport", "companion_task_boundary", "speaker_identity_pipeline", "native_assistant_agent", "audio_capture_and_summary", "cross_device_record_sync", "mac_review_workspace", "live_interpretation", "live_provider_adapter", "live_voice_entry", "live_voice_conversation", "interpretation_audio_route", "glasses_native_navigation", "android_navi"], "skeleton": ["platform_access_and_transport", "live_interpretation", "live_provider_adapter"], "next_focus": null, "warnings": [], "subsystems": {"platform_access_and_transport": {"topology": "pipeline", "topo_order": ["entry_input", "cross_device_relationship", "api_gateway", "core_transform", "rfcomm_framer", "final_output"], "skeleton": ["entry_input", "cross_device_relationship"], "next_focus": null, "ready": true, "warnings": []}, "speaker_identity_pipeline": {"topology": "pipeline", "topo_order": ["speaker_registry", "speaker_unresolved_policy", "speaker_identity_scope", "lifelog_speaker_retention", "transcript_speaker_granularity", "speaker_correction_scope", "speaker_processing_budget"], "skeleton": ["speaker_registry", "speaker_unresolved_policy", "speaker_identity_scope", "lifelog_speaker_retention", "transcript_speaker_granularity", "speaker_correction_scope", "speaker_processing_budget"], "next_focus": null, "ready": true, "warnings": ["[CHAIN_TOO_LONG] 主干链长已达 7（preset 上限 6），建议用 arch_fold 将连续稳定段折叠为子系统，或用 arch_config --max-chain-len 调整。"]}, "companion_task_boundary": {"topology": "pipeline", "topo_order": ["builtin_capability_boundary", "basic_task_lifecycle", "task_result_access"], "skeleton": ["builtin_capability_boundary", "basic_task_lifecycle", "task_result_access"], "next_focus": null, "ready": true, "warnings": []}, "native_assistant_agent": {"topology": "pipeline", "topo_order": ["official_capability_organization", "native_assistant_mobile_role", "mobile_live_agent_access", "native_agent_session_reuse", "voice_routing_responsibility"], "skeleton": ["official_capability_organization", "native_assistant_mobile_role", "mobile_live_agent_access", "native_agent_session_reuse", "voice_routing_responsibility"], "next_focus": null, "ready": true, "warnings": []}, "audio_capture_and_summary": {"topology": "pipeline", "topo_order": ["mobile_all_day_processing", "speaker_channel_policy", "mobile_record_organization", "mobile_summary_responsibility", "mobile_summary_timing", "mobile_summary_interaction"], "skeleton": ["mobile_all_day_processing", "speaker_channel_policy", "mobile_record_organization", "mobile_summary_responsibility", "mobile_summary_timing", "mobile_summary_interaction"], "next_focus": null, "ready": true, "warnings": []}, "cross_device_record_sync": {"topology": "pipeline", "topo_order": ["mobile_agent_handoff", "mobile_agent_reach", "agent_result_writeback", "sync_audio_scope", "sync_availability"], "skeleton": ["mobile_agent_handoff", "mobile_agent_reach", "agent_result_writeback", "sync_audio_scope", "sync_availability"], "next_focus": null, "ready": true, "warnings": []}, "mac_review_workspace": {"topology": "pipeline", "topo_order": ["mac_recording_library", "mac_review_source"], "skeleton": ["mac_recording_library", "mac_review_source"], "next_focus": null, "ready": true, "warnings": []}}, "limits": {"holes": 3, "solids": 7, "max_depth": 2, "max_chain_len": 6, "max_hub_degree": 6, "max_cycle_len": 5}, "node_state": {"entry_input": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#1"], "files": []}, "cross_device_relationship": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "api_gateway": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": ["Sources/OpenRayneoBridge/LocalHTTPServer.swift"]}, "core_transform": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "rfcomm_framer": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#2", "docs/protocol.md#3"], "files": ["Sources/OpenRayneoBridge/RFCOMMTransport.swift"]}, "final_output": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#4", "docs/protocol.md#10"], "files": []}, "android_navi": {"impl": "built", "verify": {"level": "none", "date": ""}, "refs": [], "files": ["android/app/src/main/java/com/openrayneo/android/NavigationNotifications.kt"]}, "ascii_video": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "speaker_registry": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "speaker_unresolved_policy": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "speaker_identity_scope": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "lifelog_speaker_retention": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "transcript_speaker_granularity": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "speaker_correction_scope": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "speaker_processing_budget": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": [], "files": []}, "weather_market": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "builtin_capability_boundary": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "basic_task_lifecycle": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "task_result_access": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "official_capability_organization": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "native_assistant_mobile_role": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "mobile_live_agent_access": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "native_agent_session_reuse": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#5"], "files": ["integrations/dsh-go"]}, "voice_routing_responsibility": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#5"], "files": ["Sources"]}, "official_audio_access": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "mobile_all_day_processing": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/protocol.md#7", "docs/record-sync-contract.md#4"], "files": ["android/app/src/main/java/com/openrayneo/android"]}, "speaker_channel_policy": {"impl": "built", "verify": {"level": "device", "date": "2026-11-20"}, "refs": ["docs/protocol.md#6", "analysis/speaker-debug-2026-11-16/case.json#thresholdCalibration", "analysis/speaker-debug-2026-11-16/case.json#realtimeDualAIConversation", "analysis/speaker-debug-2026-11-16/case.json#selfLearningRepro", "docs/record-sync-contract.md#4"], "files": ["Sources"]}, "mobile_record_organization": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#3"], "files": []}, "mobile_summary_responsibility": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "mobile_summary_timing": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "mobile_summary_interaction": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "mobile_agent_handoff": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#7"], "files": []}, "mobile_agent_reach": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": []}, "agent_result_writeback": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#5"], "files": []}, "sync_audio_scope": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#6"], "files": []}, "sync_availability": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#1", "docs/record-sync-contract.md#2"], "files": ["docs/record-sync-contract.md"]}, "personal_brain_workflow": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "mac_recording_library": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": [], "files": ["Sources/OpenRayneoBridge/RecordingLibraryPanel.swift"]}, "mac_review_source": {"impl": "built", "verify": {"level": "api", "date": "2026-11-20"}, "refs": ["docs/record-sync-contract.md#6"], "files": ["Sources/OpenRayneoBridge/RecordingLibraryPanel.swift"]}, "live_interpretation": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": ["docs/protocol.md#6"], "files": []}, "live_provider_adapter": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "interpretation_audio_route": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": [], "files": []}, "live_voice_conversation": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": ["docs/protocol.md#5"], "files": []}, "live_voice_entry": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": ["docs/protocol.md#6"], "files": []}, "glasses_native_navigation": {"impl": "planned", "verify": {"level": "none", "date": ""}, "refs": ["docs/protocol.md#4.1"], "files": []}}, "records": {"enabled": true, "facts": [{"id": "GT-01", "scope": ["global"], "line": "- [GT-01] 眼镜功能不能自定义；OpenRayneo只引出官方已有功能再二次处理。 -\u003e 架构约束：能力边界＝官方功能＋已验证接入路径；不假设可改固件、新增设备功能或存在未证实的官方输出。"}, {"id": "GT-02", "scope": ["native_assistant_agent", "live_voice_conversation"], "line": "- [GT-02] 手机已有本机Agent，OpenRayneo暴露本地API供其接入。 -\u003e 架构约束：语义理解与回复归本机Agent，不另建远程Agent。例外（2026-11-21）：实时对话可用第三方全双工语音模型作语音前台，闲聊直接接话，推理／工具／记忆委派本机Agent并沿用其会话身份。"}, {"id": "GT-04", "scope": ["audio_capture_and_summary", "speaker_channel_policy", "live_interpretation", "live_voice_entry"], "line": "- [GT-04] 说话人策略：双路ch1默认本人（ASR＋固定本人归属），ch2做声纹与分段；“小雷小雷”唤醒轮整轮默认本人（插话他人也归本人，已接受）；全天智记等混合单声道全量分段。 -\u003e 架构约束：不得把单声道一律当本人；落盘、补齐、转写来源、时间锚点与Agent交付保留通道出处并兼容旧资料。"}, {"id": "GT-08", "scope": ["live_interpretation", "live_provider_adapter"], "line": "- [GT-08] 实时翻译两个通道都做，由Live模型撮合本人与对方对话；ASR→LLM→TTS级联实时性不达标。 -\u003e 架构约束：用第三方端到端同传模型，ch1／ch2各开一路单向会话。"}, {"id": "GT-09", "scope": ["interpretation_audio_route", "live_interpretation", "live_voice_conversation"], "line": "- [GT-09] 雷鸟眼镜没有扬声器。 -\u003e 架构约束：给本人的音频（译音、对话回答）只能走手机／Mac耳机，眼镜只收音和显示；无耳机时同传本人方向只显示HUD，实时对话可退回外放。"}, {"id": "GT-10", "scope": ["glasses_native_navigation", "android_navi"], "line": "- [GT-10] 眼镜支持原生导航（用户已用官方App跑通）。官方511版：业务0x20，手机用高德AIoT智能眼镜SDK产出数据分片下发，眼镜端高德RTOS组件渲染、经手机HTTP代理0x60–0x66取瓦片；官方只接受walk／ride，驾车在手机端被排除。高德Key须绑“智能硬件”服务，未购技术服务许可仅限短期少量测试。 -\u003e 架构约束：OpenRayneo不自建0x20（见graveyard）；若日后重启，须用户自备Key、不复用官方App内置Key、开源包不内置Key，并重议HTTP代理。"}, {"id": "GT-11", "scope": ["native_assistant_agent"], "line": "- [GT-11] 原生“小雷小雷”连续交互复用本机Agent对话（原GT-05）。 -\u003e 架构约束：录音、任务、wakeID／SID与Agent会话身份分开管理，回复核对当前轮次；显式“新建对话”轮换身份，取消只影响归属请求。"}, {"id": "GT-12", "scope": ["native_assistant_agent", "speaker_channel_policy"], "line": "- [GT-12] 用户要求Mac每次原生capture自动保存最近一轮完整WAV用于比对（原GT-06）。 -\u003e 架构约束：无arm、等待窗口或60秒截断；下一完整轮成功后旧文件进废纸篓，异常轮保留上一有效latest并区分captureID。"}, {"id": "GT-13", "scope": ["global"], "line": "- [GT-13] 用户以.arch/为项目核心文档（原GT-07）。 -\u003e 架构约束：事实、墓志、待办只经arch CLI写入records.json，md由工具生成；不追加逐轮报告或重复架构图；.arch核心文件由主Git跟踪，影子库.arch/.git仅本机。文档范围、测试基线与拆分规则见AGENTS.md。"}, {"id": "GT-14", "scope": ["global"], "line": "- [GT-14] 官方账户、官方云上传下载与HTTP代理是停用分支。 -\u003e 架构约束：不默认启用；任何需要眼镜网络代理的方案（如原生导航瓦片）须先重议。"}, {"id": "GT-15", "scope": ["mac_review_workspace", "audio_capture_and_summary"], "line": "- [GT-15] 记录同步：手机为权威源，Mac保存持久副本并可离线派生；文字／人物／总结默认补齐，原音按需经/v1/records/audio拉取。 -\u003e 架构约束：手机LAN同步走独立入口8767与sync token；设备与Agent接口只监听回环。字段以同步契约为准。（来源 docs/record-sync-contract.md）"}, {"id": "GT-16", "scope": ["speaker_channel_policy"], "line": "- [GT-16] 声纹漏认根因：旧人物门槛0.70高于CAM++生产计分下的同人区间（同人约0.58–0.75，异人≤0.2）。双端默认门槛已改0.50，候选差距0.08；Mac实机复测本人全认、合成多人对话他人误认0%。 -\u003e 架构约束：门槛与计分方式联动调整，改参数前用case.json对照集复测；Android speakerThreshold留空即用默认。（来源 analysis/speaker-debug-2026-11-16/case.json#thresholdCalibration）"}, {"id": "GT-17", "scope": ["speaker_channel_policy"], "line": "- [GT-17] 唤醒轮后两端各自在本机自动更新本人声纹（默认开）：无参考时一致片段≥10秒／3段／占比≥50%才建档，有参考时只收top-3≥0.50的片段，autoSamples最多10个FIFO。空档案时若唤醒轮全是他人会建错档。 -\u003e 架构约束：不改手动samples，导出与同步不含向量，Mac与手机声纹互不同步；建错档靠“清除自动样本”或手动登记纠正（已接受）。学习日志subsystem com.openrayneo.bridge／self-voice-learning。（来源 analysis/speaker-debug-2026-11-16/case.json#selfLearningRepro）"}, {"id": "GT-18", "scope": ["speaker_channel_policy", "live_interpretation", "live_voice_entry"], "line": "- [GT-18] 眼镜双路串扰实测：电脑外放AI在ch1低约21dB，本人在ch2只低约5dB；ch1只在本人说话时触发。 -\u003e 架构约束：ch2会混入本人声音，需要门控：同传在ch1有人声时不把ch2送模型；外放期间及尾音屏蔽ch2。ch1可作本人插话判断依据。（来源 analysis/speaker-debug-2026-11-16/case.json#realtimeDualAIConversation）"}, {"id": "GT-19", "scope": ["native_assistant_agent"], "line": "- [GT-19] 曾发生的眼镜唤醒恢复问题尚无单一因果结论。 -\u003e 架构约束：正常连接后先查事件，不盲写AI配置或重复配对。"}, {"id": "GT-20", "scope": ["mobile_live_agent_access"], "line": "- [GT-20] Android 的 PA 扩展复用默认 8766 的本机 Agent 入口，使用单次短时配对码换取独立令牌。当前支持眼镜短文字、通知档位和已回报电量。 -\u003e 架构约束：PA 凭据只访问 /v1/pa，通知默认只转发紧急和提醒。权限与档位独立保存，语音、显示设置、相机保持未开放，光学显示以眼镜实测为准。（来源 .agents/skills/openrayneo-api/references/api.md#android-pa-扩展）"}], "graveyard": [{"id": "GY-01", "node": "core_transform", "line": "- ❌ [节点 core_transform / 无状态网桥] 废弃原因：伴侣要承担音频、ASR、记录、同步与Agent接入，纯转发不够；语义决策仍交外部Agent。"}, {"id": "GY-02", "node": "entry_input", "line": "- ❌ [节点 entry_input / 手机优先网关] 废弃原因：改为双端各自接眼镜：Mac偏扩展与测试，手机偏日常与全天，记录走同步路径。"}, {"id": "GY-03", "node": "api_gateway", "line": "- ❌ [节点 api_gateway / 单一接入节点] 废弃原因：设备控制、本机Agent与记录同步拆开：设备／Agent用回环Bearer，手机LAN同步独立入口与凭据。"}, {"id": "GY-04", "node": "speaker_channel_policy", "line": "- ❌ [节点 speaker_channel_policy / 离线先切8秒VAD再各自聚类] 废弃原因：丢失连续上下文与全局成员关系，短段被丢、局部重叠污染整段；改连续整段分析，保留短段与真实交集。"}, {"id": "GY-05", "node": "speaker_channel_policy", "line": "- ❌ [节点 speaker_channel_policy / 原音靠ASR确认流或手动arm保存] 废弃原因：确认后原音已丢，等待窗口又错过发言；改为每轮自动保存最近完整WAV。"}, {"id": "GY-06", "node": "speaker_channel_policy", "line": "- ❌ [节点 speaker_channel_policy / 绑定人物时只复制匿名参考] 废弃原因：同一声音成了两个候选互相竞争而拒认；改为退休已绑定的匿名来源，只去完全相同的参考，不按相似度自动合并。"}, {"id": "GY-07", "node": "live_interpretation", "line": "- ❌ [节点 live_interpretation / ASR→LLM翻译→TTS级联] 废弃原因：三段延迟叠加，对话式同传不够实时；改端到端同传模型。"}, {"id": "GY-08", "node": "live_voice_entry", "line": "- ❌ [节点 live_voice_entry / 在原生唤醒轮内接实时对话] 废弃原因：只有16k单路混合音频，插话判断不准，且受单轮10–600秒限制；改走实时提示0x17双路。"}, {"id": "GY-09", "node": "glasses_native_navigation", "line": "- ❌ [节点 glasses_native_navigation / 自建高德SDK＋0x20原生导航] 废弃原因：需用户自备“智能硬件”Key（无许可仅限测试，开源包不能内置）并重启HTTP瓦片代理，官方又只支持步行／骑行；改为通知跟随＋跳转官方App。"}], "open_items": [{"id": "OI-01", "scope": ["live_provider_adapter"], "question": "接入前按官方文档核实 gpt-realtime-translate、Qwen3.8-LiveTranslate、gpt-live 的接口、模型ID、区域端点与价格（目前多来自二手报道）。", "kind": "research", "owner": "agent", "blocking": true, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-02", "scope": ["live_voice_conversation"], "question": "gpt-live 委派后端Agent的具体接口形态，以及如何桥接到本机Agent（DSH会话身份）。", "kind": "research", "owner": "agent", "blocking": true, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-03", "scope": ["live_voice_entry"], "question": "在眼镜菜单里自行打开“实时提示”时，眼镜会不会向主机上报0x17消息（决定能否从眼镜一键开启实时对话）。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-04", "scope": ["interpretation_audio_route"], "question": "Android能否同时让耳机（媒体A2DP）和内置扬声器各播一路音频（各厂商音频策略）。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-05", "scope": ["interpretation_audio_route"], "question": "眼镜SPP双路音频上行与耳机A2DP播放在同一手机蓝牙上同时跑，是否卡顿或断流。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-06", "scope": ["glasses_native_navigation"], "question": "官方App的rayneo.venus.app链接能否直接打开导航页；未确认前跳转只打开首页。", "kind": "research", "owner": "agent", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-07", "scope": ["mac_review_workspace"], "question": "Mac录音资料库里真实手机副本的同步与原音按需拉取，待实机验收。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-08", "scope": ["speaker_channel_policy"], "question": "Android装新包后，默认声纹门槛0.50的识别效果实测。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-09", "scope": ["speaker_channel_policy"], "question": "实时跨句聚类把单一外放AI声音拆成多个标签（0.6→4个；0.45或质心0.5→2个），参数要不要改；11-16录音的A／B／C误分组在弱声条件下是否复现。", "kind": "research", "owner": "agent", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-10", "scope": ["speaker_channel_policy"], "question": "干净人声不足0.8秒的短句没有嵌入、显示“未知”，是否需要处理。", "kind": "research", "owner": "agent", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-11", "scope": ["speaker_channel_policy"], "question": "缺同麦克风、同性别异人的真实样本，无法确定异人得分上限（现有负例只有公开样本3人）。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-12", "scope": ["audio_capture_and_summary"], "question": "Android原生离线录音导入、全天后台存活与耗电，仍待端侧验收。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-13", "scope": ["companion_task_boundary"], "question": "companion_task_boundary 三个子节点（内建能力边界、任务生命周期、结果获取）的实现程度待核对：API里未见任务类接口，节点状态暂未标注。", "kind": "research", "owner": "agent", "blocking": false, "status": "open", "resolution": "", "created": "2026-11-22", "resolved_at": ""}, {"id": "OI-14", "scope": ["mobile_live_agent_access"], "question": "同一部 Android 手机完成 PA 和 OpenRayneo 配对后，真机检查档位推送、眼镜实际显示和电量读回。", "kind": "device_test", "owner": "user", "blocking": false, "status": "open", "resolution": "", "created": "2026-12-09", "resolved_at": ""}], "legacy_open": 0}, "ground_truth": ["- [GT-01] 眼镜功能不能自定义；OpenRayneo只引出官方已有功能再二次处理。 -\u003e 架构约束：能力边界＝官方功能＋已验证接入路径；不假设可改固件、新增设备功能或存在未证实的官方输出。", "- [GT-13] 用户以.arch/为项目核心文档（原GT-07）。 -\u003e 架构约束：事实、墓志、待办只经arch CLI写入records.json，md由工具生成；不追加逐轮报告或重复架构图；.arch核心文件由主Git跟踪，影子库.arch/.git仅本机。文档范围、测试基线与拆分规则见AGENTS.md。", "- [GT-14] 官方账户、官方云上传下载与HTTP代理是停用分支。 -\u003e 架构约束：不默认启用；任何需要眼镜网络代理的方案（如原生导航瓦片）须先重议。"], "graveyard": ["- ❌ [节点 core_transform / 无状态网桥] 废弃原因：伴侣要承担音频、ASR、记录、同步与Agent接入，纯转发不够；语义决策仍交外部Agent。", "- ❌ [节点 entry_input / 手机优先网关] 废弃原因：改为双端各自接眼镜：Mac偏扩展与测试，手机偏日常与全天，记录走同步路径。", "- ❌ [节点 api_gateway / 单一接入节点] 废弃原因：设备控制、本机Agent与记录同步拆开：设备／Agent用回环Bearer，手机LAN同步独立入口与凭据。", "- ❌ [节点 speaker_channel_policy / 离线先切8秒VAD再各自聚类] 废弃原因：丢失连续上下文与全局成员关系，短段被丢、局部重叠污染整段；改连续整段分析，保留短段与真实交集。", "- ❌ [节点 speaker_channel_policy / 原音靠ASR确认流或手动arm保存] 废弃原因：确认后原音已丢，等待窗口又错过发言；改为每轮自动保存最近完整WAV。", "- ❌ [节点 speaker_channel_policy / 绑定人物时只复制匿名参考] 废弃原因：同一声音成了两个候选互相竞争而拒认；改为退休已绑定的匿名来源，只去完全相同的参考，不按相似度自动合并。", "- ❌ [节点 live_interpretation / ASR→LLM翻译→TTS级联] 废弃原因：三段延迟叠加，对话式同传不够实时；改端到端同传模型。", "- ❌ [节点 live_voice_entry / 在原生唤醒轮内接实时对话] 废弃原因：只有16k单路混合音频，插话判断不准，且受单轮10–600秒限制；改走实时提示0x17双路。", "- ❌ [节点 glasses_native_navigation / 自建高德SDK＋0x20原生导航] 废弃原因：需用户自备“智能硬件”Key（无许可仅限测试，开源包不能内置）并重启HTTP瓦片代理，官方又只支持步行／骑行；改为通知跟随＋跳转官方App。"]}</script>
 <script>
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------- data
   var DATA = null;
   var raw = (document.getElementById('arch-data').textContent || '').trim();
   if (raw.charAt(0) === '{') {
@@ -338,34 +373,17 @@
   function trunc(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   function shq(s) { s = String(s); return /^[A-Za-z0-9_.:\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'"; }
 
-  var graph = (DATA && DATA.graph) || {};
-  var nodes = (graph.nodes || []).filter(function (n) { return n && n.id != null; }).map(function (n) {
-    var c = {}; for (var k in n) c[k] = n[k]; c.id = String(n.id); return c;
-  });
-  if (!DATA || !nodes.length) { document.getElementById('emptyState').style.display = 'grid'; }
+  var ROOT_GRAPH = (DATA && DATA.graph) || {};
+  var NODE_STATE = (DATA && DATA.node_state) || {};
+  var RECORDS = (DATA && DATA.records) || { enabled: false };
+  var SUBSYSTEMS = (DATA && DATA.subsystems) || {};
+  var CFG = (DATA && DATA.config) || {};
+  var LIMITS = (DATA && DATA.limits) || { holes: 3, solids: 7 };
+  var IMPL_TEXT = { planned: '未实现', building: '实现中', built: '已实现' };
+  var VERIFY_TEXT = { none: '未验证', unit: '单测', api: '接口实测', device: '真机实测' };
+  var TOPO_TEXT = { pipeline: '流水线', star: '星形', ring: '环形' };
+  var STATUS_TEXT = { solid: '已确定 · SOLID', hole: '待定 · HOLE', fog: '储备 · FOG', super_node: '子系统 · SUPER' };
 
-  var byId = new Map(nodes.map(function (n) { return [n.id, n]; }));
-  var edges = (graph.edges || []).filter(function (e) {
-    return e && byId.has(String(e.from)) && byId.has(String(e.to));
-  }).map(function (e) { return { from: String(e.from), to: String(e.to), contract: e.contract == null ? '' : String(e.contract) }; });
-
-  var isFog = function (n) { return n.status === 'fog'; };
-  var active = nodes.filter(function (n) { return !isFog(n); });
-  var fogs = nodes.filter(isFog);
-  var aSet = new Set(active.map(function (n) { return n.id; }));
-  var aEdges = edges.filter(function (e) { return aSet.has(e.from) && aSet.has(e.to); });
-
-  var seedText = (DATA && DATA.seed) ? String(DATA.seed).trim() : '';
-  var firstLine = seedText.split('\n')[0] || '';
-  var title = (firstLine.split('：')[0].split(':')[0].trim() || firstLine || '架构推演看板').slice(0, 40);
-  var limits = (DATA && DATA.limits) || { holes: 3, solids: 7 };
-  var nextFocus = DATA && DATA.next_focus && byId.has(String(DATA.next_focus)) ? String(DATA.next_focus) : null;
-  var skeleton = DATA && Array.isArray(DATA.skeleton) ? DATA.skeleton.map(String).filter(function (id) { return byId.has(id); }) : null;
-  if (skeleton && skeleton.length < 2) skeleton = null;
-  var skelEdges = new Set();
-  if (skeleton) for (var si = 0; si + 1 < skeleton.length; si++) skelEdges.add(skeleton[si] + '\u0000' + skeleton[si + 1]);
-
-  // -------------------------------------------------------- semantics
   var FAM = {
     blue: { tag: '#b9cdfd', dot: '#4f6bed' }, green: { tag: '#a8e2c0', dot: '#36a872' },
     purple: { tag: '#cdbffd', dot: '#8466ee' }, coral: { tag: '#ffbcb0', dot: '#ec6a58' },
@@ -376,13 +394,14 @@
     input: 'blue', entry: 'blue', ingest: 'blue', source: 'blue',
     output: 'coral', sink: 'coral', delivery: 'coral',
     service: 'green', core: 'green', worker: 'green',
-    llm: 'purple', ai: 'purple', model: 'purple', router: 'purple',
+    llm: 'purple', ai: 'purple', model: 'purple', router: 'purple', hub: 'purple',
     storage: 'teal', db: 'teal', store: 'teal', cache: 'teal',
     reality_gate: 'orange', gate: 'orange', probe: 'orange',
     adapter: 'pink', port: 'slate', super_node: 'purple'
   };
   var HASH_FAMS = ['blue', 'green', 'purple', 'teal', 'orange', 'pink', 'coral'];
   var STAGE_FAMS = ['green', 'blue', 'purple', 'teal', 'orange', 'pink', 'coral'];
+
   function famFor(key) {
     var k = String(key || '').toLowerCase().trim();
     if (TYPE_FAMILY[k]) return TYPE_FAMILY[k];
@@ -395,272 +414,680 @@
     var v = parseInt(hex.slice(1), 16);
     return 'rgba(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ',' + a + ')';
   }
-
-  var predA = new Map(), succA = new Map();
-  active.forEach(function (n) { predA.set(n.id, []); succA.set(n.id, []); });
-  aEdges.forEach(function (e) { succA.get(e.from).push(e.to); predA.get(e.to).push(e.from); });
-
-  function roleOf(n) {
-    var t = String(n.type || '').trim();
-    if (t && t !== 'port') return t;
-    if (isFog(n)) return 'port';
-    if (!predA.get(n.id).length) return 'input';
-    if (!succA.get(n.id).length) return 'output';
-    return 'port';
+  function stateOf(id) {
+    var st = NODE_STATE[id] || {};
+    return { impl: st.impl || 'planned', verify: (st.verify && st.verify.level) || 'none',
+             date: (st.verify && st.verify.date) || '', refs: st.refs || [], files: st.files || [] };
   }
+  function leavesOf(n) {
+    var out = [];
+    (n.children || []).forEach(function (c) { if (c.status === 'super_node') out = out.concat(leavesOf(c)); else out.push(c); });
+    return out;
+  }
+  function scopeHit(scope, ids) { return (scope || ['global']).some(function (s) { return ids.indexOf(s) >= 0; }); }
   function displayLabel(n) {
     var l = String(n.label == null ? '' : n.label).replace(/^\s*\?\s*/, '').trim();
     return l || n.id;
   }
   function childCount(n) { return Array.isArray(n.children) ? n.children.length : 0; }
-  function tagFor(n) {
-    if (n.status === 'hole') return { text: '待定 · ?', bg: '#f8d877' };
-    if (n.status === 'fog') return { text: '储备 · FOG', bg: '#dcd6ee' };
-    if (n.status === 'super_node') return { text: '模块 · ' + childCount(n) + ' 个子节点', bg: FAM.purple.tag };
-    return { text: roleOf(n).replace(/_/g, ' '), bg: FAM[famFor(roleOf(n))].tag };
-  }
-  var STATUS_TEXT = { solid: '已确定 · SOLID', hole: '待定 · HOLE', fog: '储备 · FOG', super_node: '折叠模块 · SUPER' };
 
-  // ----------------------------------------------------------- layout
+  // Index every node at every depth so deep links & drill-down resolve cleanly.
+  var ALL_BY_ID = new Map();
+  var PARENT_OF = new Map();
+  function indexTree(container, parentId) {
+    var list = container.children || container.nodes || [];
+    list.forEach(function (n) {
+      if (!n || n.id == null) return;
+      var id = String(n.id);
+      ALL_BY_ID.set(id, n);
+      PARENT_OF.set(id, parentId);
+      if (n.status === 'super_node') indexTree(n, id);
+    });
+  }
+  indexTree(ROOT_GRAPH, null);
+
+  var seedText = (DATA && DATA.seed) ? String(DATA.seed).trim() : '';
+  var firstLine = seedText.split('\n')[0] || '';
+  var title = (firstLine.split('：')[0].split(':')[0].trim() || firstLine || '架构推演看板').slice(0, 40);
+
+  document.title = trunc(title, 30) + ' · 架构图';
+  document.getElementById('titleText').textContent = title;
+  document.getElementById('titlepill').title = seedText || title;
+  var stepEl = document.getElementById('stepNum');
+  stepEl.textContent = String(ROOT_GRAPH.step || 0).padStart(2, '0');
+  stepEl.title = '当前推演步数 Step ' + (ROOT_GRAPH.step || 0);
+
+  if (!DATA || !(ROOT_GRAPH.nodes && ROOT_GRAPH.nodes.length)) {
+    document.getElementById('emptyState').style.display = 'grid';
+  }
+
+  // ------------------------------------------------------- mutable view state
+  var state = {
+    scopeStack: [],      // array of super_node IDs from outermost to current
+    selected: null,
+    query: '',
+    showFog: true,
+    showContracts: false
+  };
+
+  // Current rendered scope locals
+  var curContainer = ROOT_GRAPH;
+  var curTopology = 'pipeline';
+  var curLayout = 'pipeline';
+  var nodes = [], byId = new Map(), edges = [], active = [], fogs = [], aSet = new Set(), aEdges = [];
+  var predA = new Map(), succA = new Map();
+  var nextFocus = null, skeleton = null, skelEdges = new Set(), curWarnings = [];
+  var boxes = new Map(), groups = [], nodeEls = new Map(), edgeEls = [], mainPath = [];
+  var edgeRoutes = new Map();   // 'from\u0000to' -> waypoints of a rank-skipping pipeline edge
+  var WORLD_W = 1, WORLD_H = 1;
+  var matches = null;
+
   var FONT = cssVar('--font'), MONO = cssVar('--mono');
   var NODE_H = 50, SEED_H = 54, GAP_X = 112, ROW_H = 124, FOG_GAP_Y = 80, PAD = 90;
   var measureCtx = document.createElement('canvas').getContext('2d');
   function textW(t, font) { measureCtx.font = font; return measureCtx.measureText(String(t)).width; }
   function tagW(t) { return textW(String(t).toUpperCase(), '700 9.5px ' + MONO) + String(t).length * 0.76 + 16; }
-  function nodeWidth(n, seed) {
-    var label = seed ? trunc(title, 22) : displayLabel(n);
-    // padding 32 + border 5 + gap 10 + icon (dot 13 / "?" "+" "▣" 21) + slack
-    var iconW = seed ? 13 : (n.status === 'solid') ? 13 : 21;
-    var w = textW(label, (seed ? '800 17px ' : '650 15px ') + FONT) + 47 + iconW + 8;
-    var tw = (seed ? tagW('IDEA · 一句话想法') : tagW(tagFor(n).text)) + 24;
+
+  var isFog = function (n) { return n.status === 'fog'; };
+  function roleOf(n) {
+    if (n.role) return n.role;
+    var t = String(n.type || '').trim();
+    if (t && t !== 'port') return t;
+    if (isFog(n)) return 'port';
+    if (predA.has(n.id) && !predA.get(n.id).length) return 'input';
+    if (succA.has(n.id) && !succA.get(n.id).length) return 'output';
+    return 'port';
+  }
+  function tagFor(n) {
+    if (n.status === 'hole') return { text: '待定 · ?', bg: '#f8d877' };
+    if (n.status === 'fog') return { text: '储备 · FOG', bg: '#dcd6ee' };
+    if (n.status === 'super_node') {
+      var st = (SUBSYSTEMS[n.id] && SUBSYSTEMS[n.id].topology) || n.topology || 'pipeline';
+      return { text: '子系统 · ' + st + ' · ' + childCount(n), bg: FAM.purple.tag };
+    }
+    var r = roleOf(n);
+    return { text: r.replace(/_/g, ' '), bg: FAM[famFor(r)].tag };
+  }
+  // A 34x22 sketch of a subsystem's inside: its direct children laid out by the
+  // subsystem's own topology, each dot coloured by status (settled / hole /
+  // nested subsystem). Up to 7 children are drawn.
+  var THUMB_FILL = { solid: '#36a872', hole: '#f6cf5a', super_node: '#7c6cf0' };
+  function subsystemThumb(n) {
+    var topo = (SUBSYSTEMS[n.id] && SUBSYSTEMS[n.id].topology) || n.topology || 'pipeline';
+    var kids = (n.children || []).filter(function (k) { return k.status !== 'fog'; }).slice(0, 7);
+    // Kept flat so the type chip above and the progress pill below never cover it.
+    var g = sv('svg', { 'class': 'thumb', width: 34, height: 22, viewBox: '0 0 34 22', 'aria-hidden': 'true' });
+    var CX = 17, CY = 11, pts = [];
+    if (!kids.length) return g;
+    if (topo === 'star') {
+      var hi = kids.findIndex(function (k) { return k.role === 'hub'; });
+      if (hi < 0) hi = 0;
+      var rest = kids.filter(function (_, i) { return i !== hi; });
+      pts.push({ k: kids[hi], x: CX, y: CY, r: 3.8 });
+      rest.forEach(function (k, i) {
+        // Two spokes form a V above the hub so it never reads as a 3-dot pipeline.
+        var a = rest.length === 2 ? -3 * Math.PI / 4 + i * Math.PI / 2
+          : -Math.PI / 2 + (2 * Math.PI * i) / rest.length;
+        var p = { k: k, x: CX + Math.cos(a) * 13, y: CY + Math.sin(a) * 7.5, r: 2.8 };
+        g.appendChild(sv('line', { x1: CX, y1: CY, x2: p.x, y2: p.y, 'class': 'tl' }));
+        pts.push(p);
+      });
+    } else if (topo === 'ring') {
+      g.appendChild(sv('ellipse', { cx: CX, cy: CY, rx: 12.5, ry: 7.5, 'class': 'tl' }));
+      kids.forEach(function (k, i) {
+        var a = -Math.PI / 2 + (2 * Math.PI * i) / kids.length;
+        pts.push({ k: k, x: CX + Math.cos(a) * 12.5, y: CY + Math.sin(a) * 7.5, r: 2.9 });
+      });
+    } else {
+      var m = kids.length, x0 = m > 1 ? 3.5 : CX, stepX = m > 1 ? 27 / (m - 1) : 0;
+      kids.forEach(function (k, i) { pts.push({ k: k, x: x0 + i * stepX, y: CY + (m > 3 ? (i % 2 ? 3.5 : -3.5) : 0), r: 2.9 }); });
+      g.appendChild(sv('polyline', { points: pts.map(function (p) { return p.x + ',' + p.y; }).join(' '), 'class': 'tl' }));
+    }
+    pts.forEach(function (p) {
+      g.appendChild(sv('circle', { cx: p.x, cy: p.y, r: p.r, fill: THUMB_FILL[p.k.status] || '#e9e4da', 'class': 'td' }));
+    });
+    return g;
+  }
+
+  function nodeWidth(n, kind) {
+    if (kind === 'seed') {
+      var w0 = textW(trunc(title, 22), '800 17px ' + FONT) + 68;
+      return Math.round(Math.min(320, Math.max(170, Math.max(w0, tagW('IDEA · 一句话想法') + 24))));
+    }
+    if (kind === 'boundary') {
+      var wb = textW(n.label, '650 13px ' + FONT) + 46;
+      return Math.round(Math.min(240, Math.max(124, wb)));
+    }
+    var label = displayLabel(n);
+    var iconW = n.status === 'solid' ? 13 : (n.status === 'super_node' ? 34 : 21);
+    var w = textW(label, (n.role === 'hub' ? '800 16px ' : '650 15px ') + FONT) + 47 + iconW + 8;
+    var tw = tagW(tagFor(n).text) + 24;
     w = Math.max(w, tw);
-    return Math.round(Math.min(seed ? 320 : 270, Math.max(seed ? 170 : 136, w)));
+    return Math.round(Math.min(280, Math.max(138, w)));
   }
 
-  // topological order (engine order first, cycles fall back to append order)
-  var indegL = new Map(active.map(function (n) { return [n.id, predA.get(n.id).length]; }));
-  var order = [], q = active.filter(function (n) { return indegL.get(n.id) === 0; }).map(function (n) { return n.id; });
-  while (q.length) {
-    var u = q.shift(); order.push(u);
-    succA.get(u).forEach(function (v) { indegL.set(v, indegL.get(v) - 1); if (indegL.get(v) === 0) q.push(v); });
-  }
-  var inOrder = new Set(order);
-  active.forEach(function (n) { if (!inOrder.has(n.id)) order.push(n.id); });
+  function currentScopeId() { return state.scopeStack.length ? state.scopeStack[state.scopeStack.length - 1] : ''; }
 
-  var rank = new Map(), dist = new Map(), prevL = new Map();
-  order.forEach(function (id) {
-    var r = 1, d = 1, p = null;
-    predA.get(id).forEach(function (pv) {
-      if (rank.has(pv)) {
-        r = Math.max(r, rank.get(pv) + 1);
-        if (dist.get(pv) + 1 > d) { d = dist.get(pv) + 1; p = pv; }
+  function resolveParentEdgesFor(scopeId) {
+    if (!scopeId) return { in: [], out: [] };
+    var pid = PARENT_OF.get(scopeId);
+    var pCont = pid ? ALL_BY_ID.get(pid) : ROOT_GRAPH;
+    var pEdges = (pCont && (pCont.inner_edges || pCont.edges)) || [];
+    var bin = [], bout = [];
+    pEdges.forEach(function (e) {
+      var k = e.kind || 'primary';
+      if (String(e.to) === scopeId || (k === 'bidirectional' && String(e.from) === scopeId)) {
+        bin.push({ other: String(e.from) === scopeId ? String(e.to) : String(e.from), contract: e.contract || '', kind: k });
+      }
+      if (String(e.from) === scopeId || (k === 'bidirectional' && String(e.to) === scopeId)) {
+        bout.push({ other: String(e.to) === scopeId ? String(e.from) : String(e.to), contract: e.contract || '', kind: k });
       }
     });
-    rank.set(id, r); dist.set(id, d); prevL.set(id, p);
-  });
-
-  // main row = the longest path (the trunk); branches go to rows above/below
-  var mainPath = [];
-  if (order.length) {
-    var endId = order[0];
-    order.forEach(function (id) { if (dist.get(id) > dist.get(endId)) endId = id; });
-    for (var cur = endId; cur; cur = prevL.get(cur)) mainPath.unshift(cur);
+    return { in: bin, out: bout };
   }
 
-  // Off-trunk leaves (e.g. storage, a pending side branch) hang directly under
-  // their upstream node instead of taking the next column, so they do not
-  // stretch the neighbouring stage box over nodes of another stage.
-  var onMain = new Set(mainPath);
-  order.forEach(function (id) {
-    if (onMain.has(id) || succA.get(id).length || !predA.get(id).length) return;
-    var anchor = null;
-    predA.get(id).forEach(function (pv) { if (!anchor || rank.get(pv) > rank.get(anchor)) anchor = pv; });
-    var st = String(byId.get(id).stage || '').trim();
-    if (st && st !== String(byId.get(anchor).stage || '').trim()) return; // another stage: keep its own column
-    rank.set(id, rank.get(anchor));
-  });
-
-  var rowOf = new Map();
-  mainPath.forEach(function (id) { rowOf.set(id, 0); });
-  var cols = new Map(), maxCol = 0;
-  order.forEach(function (id) {
-    var c = rank.get(id); maxCol = Math.max(maxCol, c);
-    if (!cols.has(c)) cols.set(c, []);
-    cols.get(c).push(id);
-  });
-  for (var c = 1; c <= maxCol; c++) {
-    var ids = cols.get(c) || [];
-    var used = new Set();
-    ids.forEach(function (id) { if (rowOf.has(id)) used.add(rowOf.get(id)); });
-    ids.forEach(function (id) {
-      if (rowOf.has(id)) return;
-      var pr = predA.get(id).filter(function (p) { return rowOf.has(p); }).map(function (p) { return rowOf.get(p); });
-      var want = pr.length ? Math.round(pr.reduce(function (a, b) { return a + b; }, 0) / pr.length) : 0;
-      var seq = [want];
-      for (var k = 1; k < 60; k++) seq.push(want + k, want - k);
-      for (var s = 0; s < seq.length; s++) if (!used.has(seq[s])) { rowOf.set(id, seq[s]); used.add(seq[s]); break; }
+  // ------------------------------------------------------- layout engines
+  function buildPipelineLayout(hasSeed, bPorts) {
+    // Layered (Sugiyama-style) layout:
+    //   1. rank nodes along non-feedback edges (longest path from the sources);
+    //   2. give every edge that skips ranks a chain of invisible waypoints, one
+    //      per skipped column, so it gets its own lane instead of being drawn
+    //      straight through the nodes in between;
+    //   3. reorder each column by neighbour barycenters to cut crossings;
+    //   4. place columns vertically: the main path stays on row 0, everything
+    //      else settles near its neighbours while keeping column order.
+    var pPred = new Map(), pSucc = new Map();
+    active.forEach(function (n) { pPred.set(n.id, []); pSucc.set(n.id, []); });
+    aEdges.forEach(function (e) {
+      if (e.kind === 'feedback' || e.dep || e.from === e.to) return;
+      pSucc.get(e.from).push(e.to);
+      pPred.get(e.to).push(e.from);
     });
-  }
+    var indegL = new Map(active.map(function (n) { return [n.id, pPred.get(n.id).length]; }));
+    var order = [], q = active.filter(function (n) { return indegL.get(n.id) === 0; }).map(function (n) { return n.id; });
+    while (q.length) {
+      var u = q.shift(); order.push(u);
+      pSucc.get(u).forEach(function (v) { indegL.set(v, indegL.get(v) - 1); if (indegL.get(v) === 0) q.push(v); });
+    }
+    var inOrder = new Set(order);
+    active.forEach(function (n) { if (!inOrder.has(n.id)) order.push(n.id); });
 
-  var boxes = new Map();
-  var hasSeed = !!seedText;
-  var colW = [];
-  colW[0] = hasSeed ? nodeWidth(null, true) : 0;
-  for (c = 1; c <= maxCol; c++) colW[c] = 0;
-  active.forEach(function (n) { n._w = nodeWidth(n, false); colW[rank.get(n.id)] = Math.max(colW[rank.get(n.id)], n._w); });
-  var colX = [], xAcc = 0;
-  for (c = 0; c <= maxCol; c++) { colX[c] = xAcc; if (colW[c]) xAcc += colW[c] + GAP_X; }
+    var rank = new Map(), dist = new Map(), prevL = new Map();
+    order.forEach(function (id) {
+      var r = 1, d = 1, p = null;
+      pPred.get(id).forEach(function (pv) {
+        if (rank.has(pv)) {
+          r = Math.max(r, rank.get(pv) + 1);
+          if (dist.get(pv) + 1 > d) { d = dist.get(pv) + 1; p = pv; }
+        }
+      });
+      rank.set(id, r); dist.set(id, d); prevL.set(id, p);
+    });
 
-  if (hasSeed) boxes.set('__seed__', { x: 0, y: -SEED_H / 2, w: colW[0], h: SEED_H });
-  active.forEach(function (n) {
-    var cc = rank.get(n.id);
-    boxes.set(n.id, { x: colX[cc] + (colW[cc] - n._w) / 2, y: rowOf.get(n.id) * ROW_H - NODE_H / 2, w: n._w, h: NODE_H });
-  });
+    mainPath = [];
+    if (order.length) {
+      var endId = order[0];
+      order.forEach(function (id) { if (dist.get(id) > dist.get(endId)) endId = id; });
+      for (var cur = endId; cur; cur = prevL.get(cur)) mainPath.unshift(cur);
+    }
+    var onMain = new Set(mainPath);
 
-  // stage groups (only stages that are actually set — no invented names)
-  var stageOrder = [], stageMembers = new Map();
-  nodes.forEach(function (n) {
-    var st = String(n.stage || '').trim();
-    if (!st) return;
-    if (!stageMembers.has(st)) { stageMembers.set(st, []); stageOrder.push(st); }
-    if (!isFog(n)) stageMembers.get(st).push(n.id);
-  });
-  var groups = [];
-  stageOrder.forEach(function (st, i) {
-    var mem = stageMembers.get(st);
-    if (!mem.length) return;
-    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    mem.forEach(function (id) { var b = boxes.get(id); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); });
-    var fam = FAM[STAGE_FAMS[i % STAGE_FAMS.length]];
-    var pillW = textW(st.toUpperCase(), '700 10.5px ' + MONO) + st.length * 0.63 + 22;
-    groups.push({ stage: st, fam: fam, x: x0 - 26, y: y0 - 32, w: x1 - x0 + 52, h: y1 - y0 + 66, pillW: pillW, members: mem });
-  });
-  var groupByStage = new Map(groups.map(function (g) { return [g.stage, g]; }));
+    // A dead-end side branch (one parent, no children) sits in its parent's
+    // column, directly under it. Sinks fed by several nodes or marked as the
+    // exit keep their own column.
+    order.forEach(function (id) {
+      if (onMain.has(id) || pSucc.get(id).length || pPred.get(id).length !== 1) return;
+      if (byId.get(id).role === 'exit') return;
+      var anchor = null;
+      pPred.get(id).forEach(function (pv) { if (!anchor || rank.get(pv) > rank.get(anchor)) anchor = pv; });
+      var st = String(byId.get(id).stage || '').trim();
+      if (st && st !== String(byId.get(anchor).stage || '').trim()) return;
+      rank.set(id, rank.get(anchor));
+    });
 
-  var bandTop = Infinity, bandBottom = -Infinity;
-  boxes.forEach(function (b) { bandTop = Math.min(bandTop, b.y - 14); bandBottom = Math.max(bandBottom, b.y + b.h); });
-  groups.forEach(function (g) { bandTop = Math.min(bandTop, g.y); bandBottom = Math.max(bandBottom, g.y + g.h + 14); });
-  if (!isFinite(bandTop)) { bandTop = 0; bandBottom = 0; }
+    var maxCol = 0;
+    order.forEach(function (id) { maxCol = Math.max(maxCol, rank.get(id)); });
 
-  // fog placement: tied to a neighbour node, else to its stage group, else a tray below
-  var placed = { above: [], below: [] };
-  function placeX(side, x, w) {
-    var list = placed[side], moved = true, guard2 = 0;
-    while (moved && guard2++ < 200) {
-      moved = false;
-      for (var i = 0; i < list.length; i++) {
-        var p = list[i];
-        if (x < p.x + p.w + 28 && x + w + 28 > p.x) { x = p.x + p.w + 28; moved = true; }
+    // Layer items: real nodes plus waypoints for rank-skipping edges.
+    var layers = [], item = new Map();
+    for (var c = 0; c <= maxCol + 1; c++) layers.push([]);
+    order.forEach(function (id) {
+      var it = { id: id, col: rank.get(id), real: true, half: (byId.get(id).role === 'hub' ? 56 : NODE_H) / 2 + 37 };
+      item.set(id, it); layers[it.col].push(id);
+    });
+    var adjUp = new Map(), adjDown = new Map(), sameCol = new Map();
+    function link(a, b) {
+      var ca = item.get(a).col, cb = item.get(b).col;
+      if (ca === cb) {
+        if (!sameCol.has(a)) sameCol.set(a, []); if (!sameCol.has(b)) sameCol.set(b, []);
+        sameCol.get(a).push(b); sameCol.get(b).push(a); return;
+      }
+      var lo = ca < cb ? a : b, hi = ca < cb ? b : a;
+      if (!adjDown.has(lo)) adjDown.set(lo, []); adjDown.get(lo).push(hi);
+      if (!adjUp.has(hi)) adjUp.set(hi, []); adjUp.get(hi).push(lo);
+    }
+    var routeOf = new Map();
+    aEdges.forEach(function (e) {
+      if (e.kind === 'feedback' || e.dep || e.from === e.to) return;
+      var cu = rank.get(e.from), cv = rank.get(e.to);
+      if (cv - cu > 1) {
+        var prev = e.from, chain = [];
+        for (var k = cu + 1; k < cv; k++) {
+          var did = '__w_' + e.from + '\u0000' + e.to + '\u0000' + k;
+          item.set(did, { id: did, col: k, real: false, half: 13 });
+          layers[k].push(did); chain.push(did);
+          link(prev, did); prev = did;
+        }
+        link(prev, e.to);
+        routeOf.set(e.from + '\u0000' + e.to, chain);
+      } else {
+        link(e.from, e.to);
+      }
+    });
+
+    // Crossing reduction: alternate downward / upward barycenter sweeps.
+    var pos = new Map();
+    function index() { layers.forEach(function (L) { L.forEach(function (id, i) { pos.set(id, i); }); }); }
+    index();
+    function bary(id, nbrMap) {
+      var ns = (nbrMap.get(id) || []).concat((sameCol.get(id) || []));
+      if (!ns.length) return pos.get(id);
+      var sum = 0;
+      ns.forEach(function (n) { sum += pos.get(n) + ((sameCol.get(id) || []).indexOf(n) >= 0 ? 0.5 : 0); });
+      return sum / ns.length;
+    }
+    for (var it2 = 0; it2 < 12; it2++) {
+      var down = it2 % 2 === 0;
+      for (var li = down ? 1 : maxCol; down ? li <= maxCol : li >= 1; li += down ? 1 : -1) {
+        var L = layers[li];
+        var key = new Map(L.map(function (id) { return [id, bary(id, down ? adjUp : adjDown)]; }));
+        L.sort(function (a, b) { return key.get(a) - key.get(b) || pos.get(a) - pos.get(b); });
+        L.forEach(function (id, i) { pos.set(id, i); });
       }
     }
-    list.push({ x: x, w: w });
-    return x;
-  }
-  var fogLinks = [], fogLinkedEdge = new Set();
-  var trayX = 0;
-  fogs.forEach(function (f) {
-    var w = nodeWidth(f, false);
-    var nb = edges.filter(function (e) { return (e.from === f.id && aSet.has(e.to)) || (e.to === f.id && aSet.has(e.from)); })[0];
-    var side, ax, ay, link = null;
-    if (nb) {
-      var other = nb.from === f.id ? nb.to : nb.from, ob = boxes.get(other);
-      side = 'above'; ax = ob.x + ob.w * 0.62; ay = ob.y;
-      link = { kind: 'node', id: other };
-      fogLinkedEdge.add(nb.from + '\u0000' + nb.to);
-    } else if (f.stage && groupByStage.has(String(f.stage).trim())) {
-      var g = groupByStage.get(String(f.stage).trim());
-      side = 'below'; ax = g.x + 20 + g.pillW / 2; ay = g.y + g.h + 13;
-      link = { kind: 'group', stage: g.stage };
-    } else {
-      side = 'below'; ax = trayX + w / 2; ay = null;
+
+    // Vertical placement. Main-path nodes are fixed at 0; each column keeps
+    // its order with a minimum gap, others pulled towards their neighbours.
+    var y = new Map();
+    layers.forEach(function (L) {
+      var acc = 0;
+      L.forEach(function (id, i) {
+        if (i) acc += item.get(L[i - 1]).half + item.get(id).half;
+        y.set(id, acc);
+      });
+      var mainIdx = L.findIndex(function (id) { return onMain.has(id); });
+      var shift = mainIdx >= 0 ? -y.get(L[mainIdx]) : 0;
+      L.forEach(function (id) { y.set(id, y.get(id) + shift); });
+    });
+    function sep(a, b) { return item.get(a).half + item.get(b).half; }
+    for (var pass = 0; pass < 8; pass++) {
+      layers.forEach(function (L) {
+        if (!L.length) return;
+        var want = L.map(function (id) {
+          if (onMain.has(id)) return 0;
+          var ns = (adjUp.get(id) || []).concat(adjDown.get(id) || []);
+          if (!ns.length) return y.get(id);
+          return ns.reduce(function (s, n) { return s + y.get(n); }, 0) / ns.length;
+        });
+        var mainIdx = L.findIndex(function (id) { return onMain.has(id); });
+        if (mainIdx >= 0) {
+          y.set(L[mainIdx], 0);
+          for (var i = mainIdx + 1; i < L.length; i++) y.set(L[i], Math.max(want[i], y.get(L[i - 1]) + sep(L[i - 1], L[i])));
+          for (var j = mainIdx - 1; j >= 0; j--) y.set(L[j], Math.min(want[j], y.get(L[j + 1]) - sep(L[j], L[j + 1])));
+        } else {
+          var ys = [];
+          for (var m = 0; m < L.length; m++) ys.push(m ? Math.max(want[m], ys[m - 1] + sep(L[m - 1], L[m])) : want[m]);
+          var off = 0;
+          for (m = 0; m < L.length; m++) off += ys[m] - want[m];
+          off /= L.length;
+          for (m = 0; m < L.length; m++) y.set(L[m], ys[m] - off);
+        }
+      });
     }
-    var x = placeX(side, ax - w / 2, w);
-    if (!link) trayX = x + w + 28;
-    var y = side === 'above' ? bandTop - FOG_GAP_Y - NODE_H : bandBottom + FOG_GAP_Y;
-    boxes.set(f.id, { x: x, y: y, w: w, h: NODE_H });
-    if (link) fogLinks.push({ fog: f.id, side: side, ax: ax, ay: ay, link: link });
-  });
 
-  // normalise to positive coordinates
-  var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  boxes.forEach(function (b) { minX = Math.min(minX, b.x); minY = Math.min(minY, b.y - 14); maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h + 12); });
-  groups.forEach(function (g) { minX = Math.min(minX, g.x); minY = Math.min(minY, g.y); maxX = Math.max(maxX, g.x + g.w); maxY = Math.max(maxY, g.y + g.h + 14); });
-  if (!isFinite(minX)) { minX = minY = 0; maxX = maxY = 1; }
-  var dx = PAD - minX, dy = PAD - minY;
-  boxes.forEach(function (b) { b.x += dx; b.y += dy; });
-  groups.forEach(function (g) { g.x += dx; g.y += dy; });
-  fogLinks.forEach(function (l) { l.ax += dx; if (l.ay != null) l.ay += dy; });
-  var WORLD_W = maxX - minX + PAD * 2, WORLD_H = maxY - minY + PAD * 2;
+    var colW = [];
+    colW[0] = hasSeed ? nodeWidth(null, 'seed') : (bPorts.in.length ? Math.max.apply(null, bPorts.in.map(function (p) { return nodeWidth(p, 'boundary'); })) : 0);
+    for (c = 1; c <= maxCol; c++) colW[c] = 0;
+    active.forEach(function (n) { n._w = nodeWidth(n); colW[rank.get(n.id)] = Math.max(colW[rank.get(n.id)], n._w); });
+    for (c = 1; c <= maxCol; c++) if (!colW[c] && layers[c].length) colW[c] = 60;   // waypoint-only column
+    var colX = [], xAcc = 0;
+    for (c = 0; c <= maxCol; c++) { colX[c] = xAcc; if (colW[c]) xAcc += colW[c] + GAP_X; }
 
-  // ----------------------------------------------------------- render
-  var world = document.getElementById('world');
-  var svg = document.getElementById('edges');
-  var nodesLayer = document.getElementById('nodes');
-  var groupsLayer = document.getElementById('groups');
-  var chipsLayer = document.getElementById('chips');
-  world.style.width = WORLD_W + 'px'; world.style.height = WORLD_H + 'px';
-  svg.setAttribute('width', WORLD_W); svg.setAttribute('height', WORLD_H);
+    if (hasSeed) boxes.set('__seed__', { x: 0, y: -SEED_H / 2, w: colW[0], h: SEED_H });
+    bPorts.in.forEach(function (p, i) {
+      var w = nodeWidth(p, 'boundary');
+      var yy = (i - (bPorts.in.length - 1) / 2) * 76 - 22;
+      boxes.set(p.id, { x: colX[0] + (colW[0] - w), y: yy, w: w, h: 44 });
+    });
+    bPorts.out.forEach(function (p, i) {
+      var w = nodeWidth(p, 'boundary');
+      var yy = (i - (bPorts.out.length - 1) / 2) * 76 - 22;
+      boxes.set(p.id, { x: xAcc, y: yy, w: w, h: 44 });
+    });
+    active.forEach(function (n) {
+      var cc = rank.get(n.id);
+      var nh = n.role === 'hub' ? 56 : NODE_H;
+      boxes.set(n.id, { x: colX[cc] + (colW[cc] - n._w) / 2, y: y.get(n.id) - nh / 2, w: n._w, h: nh });
+    });
+    // Waypoint lanes: the edge runs straight across each skipped column at its own height.
+    routeOf.forEach(function (chain, key) {
+      edgeRoutes.set(key, chain.map(function (did) {
+        var cc = item.get(did).col, yy = y.get(did);
+        return [{ x: colX[cc] - 6, y: yy }, { x: colX[cc] + colW[cc] + 6, y: yy }];
+      }).reduce(function (a, b) { return a.concat(b); }, []));
+    });
+    return { guides: [] };
+  }
 
-  var defs = sv('defs', {});
-  ['', 'pending', 'hot'].forEach(function (kind) {
-    var m = sv('marker', { id: 'arrow' + (kind ? '-' + kind : ''), viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '9', markerHeight: '9', orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' });
-    m.appendChild(sv('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'arrow' + (kind ? ' ' + kind : '') }));
-    defs.appendChild(m);
-  });
-  svg.appendChild(defs);
+  // Grid layout computed at export (arch_engine/layout.py): every node has a cell,
+  // every edge a route through the channels between cells. Column widths and row
+  // heights come from the measured node sizes, so boxes never overlap; channels
+  // widen to fit the tracks of the edges that share them.
+  var gridPts = new Map();   // 'from\u0000to' -> pixel points of a routed edge
+  var gridBus = null;        // grid layout: where subsystem boundary links meet
+  var gridLabels = new Map(); // grid layout: 'from\u0000to' -> where its contract label sits
+  var CHIP_FONT = '600 10.5px ' + FONT;
+  function chipW(t) { return Math.min(CHIP_MAX, textW(t, CHIP_FONT) + 18); }
+  var FRAME_SIDE = 26, FRAME_TOP = 32, FRAME_BOTTOM = 34, FRAME_GAP = 44, CHIP_MAX = 240, CHIP_LINES = 5;
+  var TRACK = 6;
+  function buildGridLayout(bPorts, G) {
+    var cells = {}, cols = 0, rows = 0, spill = 0;
+    active.forEach(function (n) {
+      var c = G.cells && G.cells[n.id];
+      if (c) { cells[n.id] = [c[0], c[1]]; cols = Math.max(cols, c[0] + 1); rows = Math.max(rows, c[1] + 1); }
+    });
+    active.forEach(function (n) { if (!cells[n.id]) cells[n.id] = [spill++, rows]; });
+    if (spill) { rows += 1; cols = Math.max(cols, spill); }
 
-  groups.forEach(function (g) {
-    var d = h('div', 'group');
-    d.style.left = g.x + 'px'; d.style.top = g.y + 'px'; d.style.width = g.w + 'px'; d.style.height = g.h + 'px';
-    d.style.setProperty('--g', g.fam.dot); d.style.setProperty('--gfill', hexA(g.fam.dot, 0.13)); d.style.setProperty('--gtag', g.fam.tag);
-    d.appendChild(h('span', 'group-label', g.stage));
-    groupsLayer.appendChild(d);
-    g.el = d;
-  });
+    // Widest track used in each channel, per axis.
+    var trackX = {}, trackY = {};
+    (G.routes || []).forEach(function (r) {
+      r.pts.forEach(function (p) {
+        if (p[0] % 2) trackX[p[0]] = Math.max(trackX[p[0]] || 0, Math.abs(p[2]));
+        if (p[1] % 2) trackY[p[1]] = Math.max(trackY[p[1]] || 0, Math.abs(p[3]));
+      });
+    });
+    var colW = [], rowH = [];
+    for (var c = 0; c < cols; c++) colW.push(80);
+    for (var r = 0; r < rows; r++) rowH.push(NODE_H);
+    active.forEach(function (n) {
+      n._w = nodeWidth(n);
+      var cr = cells[n.id];
+      colW[cr[0]] = Math.max(colW[cr[0]], n._w);
+      rowH[cr[1]] = Math.max(rowH[cr[1]], n.role === 'hub' ? 56 : NODE_H);
+    });
+    // Extra room a channel must have: needX / needY keyed by odd lattice index.
+    var needX = {}, needY = {};
+    function need(m, k, v) { m[k] = Math.max(m[k] || 0, v); }
 
-  var nodeEls = new Map();
-  function makeNode(id, n) {
-    var b = boxes.get(id);
-    var el = h('div', 'node');
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.dataset.id = id;
-    el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
-    var tag;
-    if (!n) {
-      el.classList.add('seed');
-      tag = h('span', 'tag', 'IDEA · 一句话想法'); tag.style.setProperty('--t', '#fff3b8');
-      el.appendChild(tag); el.appendChild(h('span', 'dot'));
-      el.appendChild(h('span', 'label', trunc(title, 22)));
-      el.title = seedText;
-      el.setAttribute('aria-label', '初始想法：' + seedText);
-    } else {
-      var t = tagFor(n);
-      tag = h('span', 'tag', t.text); tag.style.setProperty('--t', t.bg);
-      el.appendChild(tag);
-      if (n.status === 'hole') { el.classList.add('hole'); el.appendChild(h('span', 'qicon', '?')); }
-      else if (n.status === 'fog') { el.classList.add('fog'); el.appendChild(h('span', 'qicon', '+')); }
-      else if (n.status === 'super_node') { el.classList.add('super'); el.appendChild(h('span', 'qicon', String(childCount(n)))); }
-      else {
-        var dot = h('span', 'dot'); dot.style.setProperty('--c', FAM[famFor(roleOf(n))].dot); el.appendChild(dot);
+    // Stage frames sitting next to each other get both frame margins plus a gap.
+    var span = {};
+    active.forEach(function (n) {
+      var st = String(n.stage || '').trim(), cr = cells[n.id];
+      if (!st) return;
+      var sp = span[st] || (span[st] = { c0: cr[0], c1: cr[0], r0: cr[1], r1: cr[1] });
+      sp.c0 = Math.min(sp.c0, cr[0]); sp.c1 = Math.max(sp.c1, cr[0]);
+      sp.r0 = Math.min(sp.r0, cr[1]); sp.r1 = Math.max(sp.r1, cr[1]);
+    });
+    var spans = Object.keys(span).map(function (k) { return span[k]; });
+    spans.forEach(function (a) {
+      spans.forEach(function (b) {
+        if (a === b) return;
+        if (b.r0 === a.r1 + 1 && a.c0 <= b.c1 && b.c0 <= a.c1) need(needY, 2 * a.r1 + 1, FRAME_TOP + FRAME_BOTTOM + FRAME_GAP);
+        if (b.c0 === a.c1 + 1 && a.r0 <= b.r1 && b.r0 <= a.r1) need(needX, 2 * a.c1 + 1, 2 * FRAME_SIDE + FRAME_GAP);
+      });
+    });
+
+    // Contract labels: pick a spot on each route and make its channel wide enough to show the label whole.
+    var contractOf = {};
+    aEdges.forEach(function (e) { if (e.contract && e.contract !== 'TBD') contractOf[e.from + '\u0000' + e.to] = e.contract; });
+    var labelAt = [];
+    (G.routes || []).forEach(function (r) {
+      var text = contractOf[r.from + '\u0000' + r.to];
+      if (!text || !cells[r.from] || !cells[r.to]) return;
+      var tw = textW(text, CHIP_FONT) + 18;
+      var lines = Math.min(CHIP_LINES, Math.ceil(tw / (CHIP_MAX - 18)));
+      var w = Math.min(CHIP_MAX, tw), h = lines * 14 + 10;
+      var a = cells[r.from], b = cells[r.to];
+      var L = [[2 * a[0], 2 * a[1], 0, 0]].concat(r.pts, [[2 * b[0], 2 * b[1], 0, 0]]);
+      var pick = null, rank = -1;
+      for (var i = 0; i + 1 < L.length; i++) {
+        var p = L[i], q = L[i + 1], cand = null, rk;
+        if (p[1] === q[1]) {
+          var lo = Math.min(p[0], q[0]), hi = Math.max(p[0], q[0]);
+          if (p[1] % 2 && hi - lo >= 2) { cand = { x2: (lo + hi) / 2, y2: p[1], ox: 0, oy: p[3] }; rk = 30 + hi - lo; }
+          else if (p[1] % 2 === 0) {
+            var odd = [];
+            for (var k = lo + 1; k < hi; k++) if (k % 2) odd.push(k);
+            if (odd.length) { cand = { x2: odd[(odd.length - 1) >> 1], y2: p[1], ox: 0, oy: p[3], wide: true }; rk = 20; }
+          } else { cand = { x2: (lo + hi) / 2, y2: p[1], ox: 0, oy: p[3] }; rk = 1; }
+        } else {
+          var lo2 = Math.min(p[1], q[1]), hi2 = Math.max(p[1], q[1]), ys = [];
+          for (var k2 = lo2; k2 <= hi2; k2++) if (k2 % 2) ys.push(k2);
+          if (ys.length) { cand = { x2: p[0], y2: ys[(ys.length - 1) >> 1], ox: p[2], oy: 0, tall: true }; rk = 10; }
+        }
+        if (cand && rk > rank) { pick = cand; rank = rk; }
       }
-      el.appendChild(h('span', 'label', displayLabel(n)));
-      if (id === nextFocus) el.appendChild(h('span', 'next-pill', '下一个决定'));
-      el.title = displayLabel(n) + (n.spec ? '\n' + n.spec : '');
-      el.setAttribute('aria-label', displayLabel(n) + '，' + (STATUS_TEXT[n.status] || n.status) + (id === nextFocus ? '，下一个决定' : ''));
-    }
-    el.addEventListener('click', function (ev) { ev.stopPropagation(); select(id); });
-    el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(id); } });
-    el.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
-    nodesLayer.appendChild(el);
-    nodeEls.set(id, el);
-  }
-  if (hasSeed) makeNode('__seed__', null);
-  nodes.forEach(function (n) { makeNode(n.id, n); });
+      if (!pick) return;
+      if (pick.wide) need(needX, pick.x2, w + 28);
+      if (pick.tall || pick.y2 % 2) need(needY, pick.y2, h + 26);
+      pick.key = r.from + '\u0000' + r.to; pick.w = w; pick.h = h; pick.L = L; pick.rank = rank;
+      labelAt.push(pick);
+    });
 
-  // edge paths: returns { d, gap } where gap is the free span a contract chip may use
-  function sidePath(a, b) {
+    function chan(t, base, extra) { return Math.max(base, 2 * (t || 0) * TRACK + 44, extra || 0); }
+    function cx(k) { return chan(trackX[k], 96, needX[k]); }
+    function cy(k) { return chan(trackY[k], 64, needY[k]); }
+    var colX = [], x = cx(-1);
+    for (c = 0; c < cols; c++) { colX.push(x); x += colW[c] + cx(2 * c + 1); }
+    var rowY = [], y = cy(-1);
+    for (r = 0; r < rows; r++) { rowY.push(y); y += rowH[r] + cy(2 * r + 1); }
+    function mapX(x2) {
+      if (x2 % 2 === 0) return colX[x2 / 2] + colW[x2 / 2] / 2;
+      var k = (x2 - 1) / 2;
+      return k < 0 ? colX[0] - cx(-1) / 2 : colX[k] + colW[k] + cx(x2) / 2;
+    }
+    function mapY(y2) {
+      if (y2 % 2 === 0) return rowY[y2 / 2] + rowH[y2 / 2] / 2;
+      var k = (y2 - 1) / 2;
+      return k < 0 ? rowY[0] - cy(-1) / 2 : rowY[k] + rowH[k] + cy(y2) / 2;
+    }
+    function mapAny(v, f) { return v === Math.floor(v) ? f(v) : (f(Math.floor(v)) + f(Math.ceil(v))) / 2; }
+    active.forEach(function (n) {
+      var cr = cells[n.id], nh = n.role === 'hub' ? 56 : NODE_H;
+      boxes.set(n.id, { x: mapX(2 * cr[0]) - n._w / 2, y: mapY(2 * cr[1]) - nh / 2, w: n._w, h: nh });
+    });
+    // Labels: start at the chosen spot, then slide along the route until clear of boxes and earlier labels.
+    gridLabels = new Map();
+    var placed = [];
+    function clash(x0, y0, w, h) {
+      var hit = false;
+      boxes.forEach(function (b) { if (x0 < b.x + b.w + 4 && b.x - 4 < x0 + w && y0 < b.y + b.h + 4 && b.y - 4 < y0 + h) hit = true; });
+      return hit || placed.some(function (q) { return x0 < q.x + q.w + 6 && q.x - 6 < x0 + w && y0 < q.y + q.h + 6 && q.y - 6 < y0 + h; });
+    }
+    labelAt.sort(function (a, b) { return b.rank - a.rank; }).forEach(function (l) {
+      var px = l.L.map(function (p) { return { x: mapX(p[0]) + p[2] * TRACK, y: mapY(p[1]) + p[3] * TRACK }; });
+      var tries = [{ x: mapAny(l.x2, mapX) + l.ox * TRACK, y: mapAny(l.y2, mapY) + l.oy * TRACK }];
+      for (var i = 0; i + 1 < px.length; i++) {
+        for (var t = 1; t < 8; t++) tries.push({ x: px[i].x + (px[i + 1].x - px[i].x) * t / 8, y: px[i].y + (px[i + 1].y - px[i].y) * t / 8 });
+      }
+      var at = tries.find(function (c) { return !clash(c.x - l.w / 2, c.y - l.h / 2, l.w, l.h); }) || tries[0];
+      placed.push({ x: at.x - l.w / 2, y: at.y - l.h / 2, w: l.w, h: l.h });
+      gridLabels.set(l.key, { x: at.x, y: at.y, w: l.w });
+    });
+
+    function port(b, side) {
+      if (side === 'r') return { x: b.x + b.w, y: b.y + b.h / 2 };
+      if (side === 'l') return { x: b.x, y: b.y + b.h / 2 };
+      if (side === 't') return { x: b.x + b.w / 2, y: b.y };
+      return { x: b.x + b.w / 2, y: b.y + b.h };
+    }
+    gridPts = new Map();
+    (G.routes || []).forEach(function (r) {
+      var a = boxes.get(r.from), b = boxes.get(r.to);
+      if (!a || !b) return;
+      var pts = [port(a, r.src)];
+      r.pts.forEach(function (p) { pts.push({ x: mapX(p[0]) + p[2] * TRACK, y: mapY(p[1]) + p[3] * TRACK }); });
+      pts.push(port(b, r.dst));
+      gridPts.set(r.from + '\u0000' + r.to, pts);
+    });
+
+    // Boundary ports of a subsystem: inputs on the left, outputs on the right.
+    var midY = (rowY[0] + y) / 2;
+    // The stub between a port and its bus is long enough to carry the port's contract label.
+    function stub(list) {
+      var m = 0;
+      list.forEach(function (p) { if (p.contract && p.contract !== 'TBD') m = Math.max(m, chipW(p.contract)); });
+      return m ? m + 28 : 20;
+    }
+    var sIn = stub(bPorts.in), sOut = stub(bPorts.out);
+    bPorts.in.forEach(function (p, i) {
+      var w = nodeWidth(p, 'boundary');
+      boxes.set(p.id, { x: -20 - sIn - w, y: midY + (i - (bPorts.in.length - 1) / 2) * 76 - 22, w: w, h: 44 });
+    });
+    bPorts.out.forEach(function (p, i) {
+      var w = nodeWidth(p, 'boundary');
+      boxes.set(p.id, { x: x + 20 + sOut, y: midY + (i - (bPorts.out.length - 1) / 2) * 76 - 22, w: w, h: 44 });
+    });
+    // Boundary links meet on one bus per side instead of a port-by-node fan.
+    var occ = {};
+    active.forEach(function (n) { occ[cells[n.id].join(',')] = true; });
+    function clearRow(cr, step) {
+      for (var c = cr[0] + step; c >= 0 && c < cols; c += step) if (occ[c + ',' + cr[1]]) return false;
+      return true;
+    }
+    gridBus = {
+      inX: -20, outX: x + 20, shift: function (dx, dy) { this.inX += dx; this.outX += dx; this.dy = dy; }, dy: 0,
+      enter: function (id) {
+        var b = boxes.get(id), cr = cells[id];
+        if (!b || !cr) return null;
+        var cy = b.y + b.h / 2;
+        if (clearRow(cr, -1)) return [{ x: this.inX, y: cy }, { x: b.x, y: cy }];
+        var ch = mapY(2 * cr[1] - 1) + this.dy, cx = b.x + b.w / 2;
+        return [{ x: this.inX, y: ch }, { x: cx, y: ch }, { x: cx, y: b.y }];
+      },
+      leave: function (id) {
+        var b = boxes.get(id), cr = cells[id];
+        if (!b || !cr) return null;
+        var cy = b.y + b.h / 2;
+        if (clearRow(cr, 1)) return [{ x: b.x + b.w, y: cy }, { x: this.outX, y: cy }];
+        var ch = mapY(2 * cr[1] - 1) + this.dy, cx = b.x + b.w / 2;
+        return [{ x: cx, y: b.y }, { x: cx, y: ch }, { x: this.outX, y: ch }];
+      },
+    };
+    mainPath = (skeleton || []).slice();
+    return { guides: [] };
+  }
+
+  // Orthogonal path through the points, corners rounded.
+  function orthoPath(pts) {
+    var d = 'M' + pts[0].x + ',' + pts[0].y, len = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var p = pts[i - 1], q = pts[i];
+      len += Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
+      if (i === pts.length - 1) { d += ' L' + q.x + ',' + q.y; break; }
+      var n = pts[i + 1];
+      var r1 = Math.min(10, (Math.abs(q.x - p.x) + Math.abs(q.y - p.y)) / 2);
+      var r2 = Math.min(10, (Math.abs(n.x - q.x) + Math.abs(n.y - q.y)) / 2);
+      var rr = Math.min(r1, r2);
+      var ux = Math.sign(q.x - p.x), uy = Math.sign(q.y - p.y), vx = Math.sign(n.x - q.x), vy = Math.sign(n.y - q.y);
+      d += ' L' + (q.x - ux * rr) + ',' + (q.y - uy * rr) + ' Q' + q.x + ',' + q.y + ' ' + (q.x + vx * rr) + ',' + (q.y + vy * rr);
+    }
+    return { d: d, gap: Math.max(120, len * 0.5) };
+  }
+
+  // Constrained overlap repulsion, run once after a layout. Only boxes that
+  // really overlap (plus a small margin) are pushed apart, and only along the
+  // axis that keeps the layout's meaning: vertically in a pipeline (columns
+  // stay columns), radially around the centre in star / ring (angles stay).
+  // No randomness and a fixed iteration cap, so every export looks the same.
+  function relaxOverlaps() {
+    var ids = Array.from(boxes.keys());
+    var main = new Set(mainPath);
+    // pinned never move; main-path nodes move only when the other one is pinned too.
+    var pinned = new Set(['__seed__']);
+    if (curLayout === 'pipeline') mainPath.forEach(function (id) { pinned.add(id); });
+    var GX = 26, GY = 20;
+    function ctr(b) { return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }
+    for (var iter = 0; iter < 40; iter++) {
+      var moved = false;
+      for (var i = 0; i < ids.length; i++) {
+        for (var j = i + 1; j < ids.length; j++) {
+          var A = boxes.get(ids[i]), B = boxes.get(ids[j]);
+          var ox = Math.min(A.x + A.w, B.x + B.w) + GX - Math.max(A.x, B.x);
+          var oy = Math.min(A.y + A.h, B.y + B.h) + GY - Math.max(A.y, B.y);
+          if (ox <= 0 || oy <= 0) continue;
+          var pa = pinned.has(ids[i]), pb = pinned.has(ids[j]);
+          if (pa && pb) continue;
+          moved = true;
+          if (curLayout === 'pipeline') {
+            var down = ctr(B).y >= ctr(A).y ? 1 : -1;
+            if (pa) B.y += down * oy;
+            else if (pb) A.y -= down * oy;
+            else { A.y -= down * oy / 2; B.y += down * oy / 2; }
+            continue;
+          }
+          // Radial: move the free box, preferring off-ring nodes, else the outer one.
+          var ca = ctr(A), cb = ctr(B), mover;
+          if (pa || pb) mover = pa ? B : A;
+          else if (main.has(ids[i]) !== main.has(ids[j])) mover = main.has(ids[i]) ? B : A;
+          else mover = Math.hypot(cb.x, cb.y) >= Math.hypot(ca.x, ca.y) ? B : A;
+          var c = ctr(mover), r = Math.hypot(c.x, c.y);
+          var ux = r > 1 ? c.x / r : 0, uy = r > 1 ? c.y / r : 1;
+          var step = Math.min(Math.abs(ux) > 0.05 ? ox / Math.abs(ux) : Infinity, Math.abs(uy) > 0.05 ? oy / Math.abs(uy) : Infinity);
+          step = Math.min(isFinite(step) ? step : oy, 160);
+          mover.x += ux * step; mover.y += uy * step;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
+  // ------------------------------------------------------- edge geometry
+  function boxCenter(b) { return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; }
+  function borderPoint(b, tx, ty) {
+    var cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    var dx = tx - cx, dy = ty - cy;
+    if (!dx && !dy) return { x: cx, y: cy };
+    var sx = Math.abs(dx) > 0.001 ? (b.w / 2 + 4) / Math.abs(dx) : Infinity;
+    var sy = Math.abs(dy) > 0.001 ? (b.h / 2 + 4) / Math.abs(dy) : Infinity;
+    var t = Math.min(sx, sy);
+    return { x: cx + dx * t, y: cy + dy * t };
+  }
+
+  function curvedBetween(a, b, bend) {
+    var ca = boxCenter(a), cb = boxCenter(b);
+    var mx = (ca.x + cb.x) / 2, my = (ca.y + cb.y) / 2;
+    var dx = cb.x - ca.x, dy = cb.y - ca.y;
+    var dist = Math.hypot(dx, dy) || 1;
+    var nx = -dy / dist, ny = dx / dist;
+    var cpx = mx + nx * bend, cpy = my + ny * bend;
+    var p1 = borderPoint(a, cpx, cpy), p2 = borderPoint(b, cpx, cpy);
+    return { d: 'M' + p1.x + ',' + p1.y + ' Q' + cpx + ',' + cpy + ' ' + p2.x + ',' + p2.y, gap: Math.max(90, dist * 0.55) };
+  }
+
+  function sidePath(a, b, opts) {
+    opts = opts || {};
+    if (opts.feedback && curLayout === 'pipeline') {
+      var laneY = opts.laneY;
+      var sx = a.x + a.w * 0.5, sy = a.y + a.h;
+      var ex = b.x + b.w * 0.5, ey = b.y + b.h;
+      return {
+        d: 'M' + sx + ',' + sy + ' C' + sx + ',' + laneY + ' ' + ex + ',' + laneY + ' ' + ex + ',' + ey,
+        gap: Math.max(120, Math.abs(sx - ex) * 0.7)
+      };
+    }
+    if (curLayout !== 'pipeline') {
+      var bend = opts.reversePair ? 32 : (opts.feedback ? 46 : 0);
+      return curvedBetween(a, b, bend);
+    }
+    if (opts.reversePair) {
+      return curvedBetween(a, b, 34);
+    }
     var ax = a.x + a.w, ay = a.y + a.h / 2, bx = b.x, by = b.y + b.h / 2;
+    if (opts.route && opts.route.length) {
+      return { d: smoothThrough([{ x: ax, y: ay }].concat(opts.route, [{ x: bx, y: by }])), gap: 150 };
+    }
     if (bx - ax > 24) {
       var k = Math.max(30, (bx - ax) / 2);
       return { d: 'M' + ax + ',' + ay + ' C' + (ax + k) + ',' + ay + ' ' + (bx - k) + ',' + by + ' ' + bx + ',' + by, gap: bx - ax };
@@ -674,65 +1101,566 @@
       kk = (a.y - b.y - b.h) / 2;
       return { d: 'M' + acx + ',' + a.y + ' C' + acx + ',' + (a.y - kk) + ' ' + bcx + ',' + (b.y + b.h + kk) + ' ' + bcx + ',' + (b.y + b.h), gap: 150 };
     }
-    return { d: 'M' + ax + ',' + ay + ' C' + (ax + 70) + ',' + (ay + 110) + ' ' + (bx - 70) + ',' + (by + 110) + ' ' + bx + ',' + by, gap: 150 };
+    return curvedBetween(a, b, 90);
+  }
+  // Left-to-right curve through points, leaving and entering each point horizontally.
+  function smoothThrough(pts) {
+    var d = 'M' + pts[0].x + ',' + pts[0].y;
+    for (var i = 1; i < pts.length; i++) {
+      var p = pts[i - 1], q = pts[i];
+      if (Math.abs(q.y - p.y) < 0.5) { d += ' L' + q.x + ',' + q.y; continue; }
+      var k = Math.max(18, (q.x - p.x) / 2);
+      d += ' C' + (p.x + k) + ',' + p.y + ' ' + (q.x - k) + ',' + q.y + ' ' + q.x + ',' + q.y;
+    }
+    return d;
   }
   function vPath(x1, y1, x2, y2) {
     var m = (y2 - y1) / 2;
     return 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + m) + ' ' + x2 + ',' + (y2 - m) + ' ' + x2 + ',' + y2;
   }
 
-  var edgeEls = [];
-  function addEdge(path, cls, meta) {
-    var p = sv('path', { d: path.d, 'class': 'edge ' + cls });
-    var isFogLink = cls.indexOf('foglink') >= 0;
-    var marker = isFogLink ? '' : (cls.indexOf('pending') >= 0 ? 'url(#arrow-pending)' : 'url(#arrow)');
-    if (marker) p.setAttribute('marker-end', marker);
-    svg.appendChild(p);
-    var rec = { el: p, cls: cls, marker: marker, dots: [], meta: meta, gap: path.gap, fog: isFogLink };
-    if (!isFogLink) {
-      var len = p.getTotalLength();
-      [Math.min(11, len * 0.2), Math.max(len - 20, len * 0.7)].forEach(function (at) {
-        var pt = p.getPointAtLength(at);
-        var dot = sv('circle', { cx: pt.x, cy: pt.y, r: 3.6, 'class': 'edot' });
-        svg.appendChild(dot); rec.dots.push(dot);
+  // ------------------------------------------------------- render current scope
+  var world = document.getElementById('world');
+  var svg = document.getElementById('edges');
+  var nodesLayer = document.getElementById('nodes');
+  var groupsLayer = document.getElementById('groups');
+  var chipsLayer = document.getElementById('chips');
+  var badges = document.getElementById('badges');
+  var panel = document.getElementById('panel');
+
+  function renderScope(keepSelection) {
+    var scopeId = currentScopeId();
+    curContainer = scopeId ? ALL_BY_ID.get(scopeId) : ROOT_GRAPH;
+    if (!curContainer) { state.scopeStack = []; scopeId = ''; curContainer = ROOT_GRAPH; }
+
+    var subMeta = scopeId ? (SUBSYSTEMS[scopeId] || {}) : null;
+    curTopology = (subMeta && subMeta.topology) || curContainer.topology || (DATA && DATA.topology) || 'pipeline';
+    var gridData = DATA && DATA.layouts ? DATA.layouts[scopeId || ''] : null;
+    curLayout = gridData ? 'grid' : 'pipeline';
+
+    var rawNodes = (curContainer.children || curContainer.nodes || []).filter(function (n) { return n && n.id != null; });
+    nodes = rawNodes.map(function (n) { var c = {}; for (var k in n) c[k] = n[k]; c.id = String(n.id); return c; });
+    byId = new Map(nodes.map(function (n) { return [n.id, n]; }));
+
+    var rawEdges = (curContainer.inner_edges || curContainer.edges || []);
+    edges = rawEdges.filter(function (e) { return e && byId.has(String(e.from)) && byId.has(String(e.to)); })
+      .map(function (e) {
+        return { from: String(e.from), to: String(e.to), contract: e.contract == null ? '' : String(e.contract), kind: e.kind || 'primary', dep: !!e.dep };
+      });
+
+    active = nodes.filter(function (n) { return !isFog(n); });
+    fogs = nodes.filter(isFog);
+    aSet = new Set(active.map(function (n) { return n.id; }));
+    aEdges = edges.filter(function (e) { return aSet.has(e.from) && aSet.has(e.to); });
+
+    predA = new Map(); succA = new Map();
+    active.forEach(function (n) { predA.set(n.id, []); succA.set(n.id, []); });
+    aEdges.forEach(function (e) {
+      succA.get(e.from).push(e.to); predA.get(e.to).push(e.from);
+      if (e.kind === 'bidirectional') { succA.get(e.to).push(e.from); predA.get(e.from).push(e.to); }
+    });
+
+    var rawNext = subMeta ? subMeta.next_focus : (DATA && DATA.next_focus);
+    nextFocus = rawNext && byId.has(String(rawNext)) ? String(rawNext) : null;
+    var rawSkel = subMeta ? subMeta.skeleton : (DATA && DATA.skeleton);
+    skeleton = Array.isArray(rawSkel) ? rawSkel.map(String).filter(function (id) { return byId.has(id); }) : null;
+    if (skeleton && !skeleton.length) skeleton = null;
+    curWarnings = (subMeta ? subMeta.warnings : (DATA && DATA.warnings)) || [];
+
+    skelEdges = new Set();
+    if (skeleton) {
+      if (curTopology === 'star') {
+        var sh = skeleton[0];
+        for (var si = 1; si < skeleton.length; si++) {
+          skelEdges.add(sh + '\u0000' + skeleton[si]);
+          skelEdges.add(skeleton[si] + '\u0000' + sh);
+        }
+      } else {
+        for (var si2 = 0; si2 + 1 < skeleton.length; si2++) skelEdges.add(skeleton[si2] + '\u0000' + skeleton[si2 + 1]);
+      }
+    }
+
+    // Boundary port pills when inside a subsystem
+    var bRaw = resolveParentEdgesFor(scopeId);
+    var bPorts = { in: [], out: [] };
+    bRaw.in.forEach(function (b, idx) {
+      var otherNode = ALL_BY_ID.get(b.other);
+      bPorts.in.push({ id: '__bin_' + idx, other: b.other, label: '← ' + (otherNode ? displayLabel(otherNode) : b.other), contract: b.contract, dir: 'in' });
+    });
+    bRaw.out.forEach(function (b, idx) {
+      var otherNode = ALL_BY_ID.get(b.other);
+      bPorts.out.push({ id: '__bout_' + idx, other: b.other, label: (otherNode ? displayLabel(otherNode) : b.other) + ' →', contract: b.contract, dir: 'out' });
+    });
+
+    boxes = new Map();
+    edgeRoutes = new Map();
+    groups = [];
+    // The seed reads as "idea -> entry" only in a left-to-right pipeline; in star
+    // and ring layouts it would steal a slot on the circle (the title pill above
+    // already carries it).
+    var hasSeed = !scopeId && !!seedText && curLayout === 'pipeline';
+    gridPts = new Map();
+    gridLabels = new Map();
+    var layoutRes = curLayout === 'grid' ? buildGridLayout(bPorts, gridData) : buildPipelineLayout(hasSeed, bPorts);
+    if (curLayout !== 'grid') relaxOverlaps();
+
+    // Stage groups: bounding box around each stage's active nodes
+    {
+      var stageOrder = [], stageMembers = new Map();
+      nodes.forEach(function (n) {
+        var st = String(n.stage || '').trim();
+        if (!st) return;
+        if (!stageMembers.has(st)) { stageMembers.set(st, []); stageOrder.push(st); }
+        if (!isFog(n)) stageMembers.get(st).push(n.id);
+      });
+      stageOrder.forEach(function (st, i) {
+        var mem = stageMembers.get(st);
+        if (!mem.length) return;
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        mem.forEach(function (id) { var b = boxes.get(id); if (!b) return; x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); });
+        if (!isFinite(x0)) return;
+        var fam = FAM[STAGE_FAMS[i % STAGE_FAMS.length]];
+        var pillW = textW(st.toUpperCase(), '700 10.5px ' + MONO) + st.length * 0.63 + 22;
+        groups.push({ stage: st, fam: fam, x: x0 - FRAME_SIDE, y: y0 - FRAME_TOP, w: x1 - x0 + 2 * FRAME_SIDE, h: y1 - y0 + FRAME_TOP + FRAME_BOTTOM, pillW: pillW, members: mem });
       });
     }
-    edgeEls.push(rec);
-    return rec;
+    var groupByStage = new Map(groups.map(function (g) { return [g.stage, g]; }));
+
+    var bandTop = Infinity, bandBottom = -Infinity;
+    boxes.forEach(function (b) { bandTop = Math.min(bandTop, b.y - 14); bandBottom = Math.max(bandBottom, b.y + b.h); });
+    groups.forEach(function (g) { bandTop = Math.min(bandTop, g.y); bandBottom = Math.max(bandBottom, g.y + g.h + 14); });
+    if (!isFinite(bandTop)) { bandTop = 0; bandBottom = 0; }
+
+    var feedbackCount = aEdges.filter(function (e) { return e.kind === 'feedback'; }).length;
+    var feedbackBandExtra = curLayout === 'pipeline' && feedbackCount ? (feedbackCount * 38 + 46) : 0;
+
+    // Fog placement
+    var placed = { above: [], below: [] };
+    function placeX(side, x, w) {
+      var list = placed[side], moved = true, guard2 = 0;
+      while (moved && guard2++ < 200) {
+        moved = false;
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          if (x < p.x + p.w + 28 && x + w + 28 > p.x) { x = p.x + p.w + 28; moved = true; }
+        }
+      }
+      list.push({ x: x, w: w });
+      return x;
+    }
+    var fogLinks = [], fogLinkedEdge = new Set();
+    var trayX = 0;
+    fogs.forEach(function (f) {
+      var w = nodeWidth(f);
+      var nb = edges.filter(function (e) { return (e.from === f.id && aSet.has(e.to)) || (e.to === f.id && aSet.has(e.from)); })[0];
+      var side, ax, ay, link = null;
+      if (nb) {
+        var other = nb.from === f.id ? nb.to : nb.from, ob = boxes.get(other);
+        side = 'above'; ax = ob.x + ob.w * 0.62; ay = ob.y;
+        link = { kind: 'node', id: other };
+        fogLinkedEdge.add(nb.from + '\u0000' + nb.to);
+      } else if (f.stage && groupByStage.has(String(f.stage).trim())) {
+        var g = groupByStage.get(String(f.stage).trim());
+        side = 'below'; ax = g.x + 20 + g.pillW / 2; ay = g.y + g.h + 13;
+        link = { kind: 'group', stage: g.stage };
+      } else {
+        side = 'below'; ax = trayX + w / 2; ay = null;
+      }
+      var x = placeX(side, ax - w / 2, w);
+      if (!link) trayX = x + w + 28;
+      var y = side === 'above' ? bandTop - FOG_GAP_Y - NODE_H : bandBottom + feedbackBandExtra + FOG_GAP_Y;
+      boxes.set(f.id, { x: x, y: y, w: w, h: NODE_H });
+      if (link) fogLinks.push({ fog: f.id, side: side, ax: ax, ay: ay, link: link });
+    });
+
+    // Normalise coordinates
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    boxes.forEach(function (b) { minX = Math.min(minX, b.x); minY = Math.min(minY, b.y - 14); maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h + 12); });
+    groups.forEach(function (g) { minX = Math.min(minX, g.x); minY = Math.min(minY, g.y); maxX = Math.max(maxX, g.x + g.w); maxY = Math.max(maxY, g.y + g.h + 14); });
+    if (feedbackBandExtra) maxY = Math.max(maxY, bandBottom + feedbackBandExtra + 16);
+    if (!isFinite(minX)) { minX = minY = 0; maxX = maxY = 1; }
+    var dx = PAD - minX, dy = PAD - minY;
+    boxes.forEach(function (b) { b.x += dx; b.y += dy; });
+    groups.forEach(function (g) { g.x += dx; g.y += dy; });
+    fogLinks.forEach(function (l) { l.ax += dx; if (l.ay != null) l.ay += dy; });
+    layoutRes.guides.forEach(function (g) { g.cx += dx; g.cy += dy; });
+    edgeRoutes.forEach(function (pts) { pts.forEach(function (pt) { pt.x += dx; pt.y += dy; }); });
+    gridPts.forEach(function (pts) { pts.forEach(function (pt) { pt.x += dx; pt.y += dy; }); });
+    if (curLayout === 'grid' && gridBus) gridBus.shift(dx, dy);
+    gridLabels.forEach(function (l) { l.x += dx; l.y += dy; });
+    WORLD_W = maxX - minX + PAD * 2;
+    WORLD_H = maxY - minY + PAD * 2;
+
+    // Clear & re-render DOM
+    groupsLayer.textContent = '';
+    nodesLayer.textContent = '';
+    chipsLayer.textContent = '';
+    svg.textContent = '';
+    world.style.width = WORLD_W + 'px'; world.style.height = WORLD_H + 'px';
+    svg.setAttribute('width', WORLD_W); svg.setAttribute('height', WORLD_H);
+
+    var defs = sv('defs', {});
+    ['', 'pending', 'feedback', 'hot'].forEach(function (kind) {
+      var m = sv('marker', { id: 'arrow' + (kind ? '-' + kind : ''), viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '9', markerHeight: '9', orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' });
+      m.appendChild(sv('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'arrow' + (kind ? ' ' + kind : '') }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    layoutRes.guides.forEach(function (g) {
+      svg.appendChild(sv('ellipse', { cx: g.cx, cy: g.cy, rx: g.rx, ry: g.ry, 'class': 'guide-ring' }));
+    });
+
+    groups.forEach(function (g) {
+      var d = h('div', 'group');
+      d.style.left = g.x + 'px'; d.style.top = g.y + 'px'; d.style.width = g.w + 'px'; d.style.height = g.h + 'px';
+      d.style.setProperty('--g', g.fam.dot); d.style.setProperty('--gfill', hexA(g.fam.dot, 0.13)); d.style.setProperty('--gtag', g.fam.tag);
+      d.appendChild(h('span', 'group-label', g.stage));
+      groupsLayer.appendChild(d);
+      g.el = d;
+    });
+
+    nodeEls = new Map();
+    function makeNode(id, n, special) {
+      var b = boxes.get(id);
+      if (!b) return;
+      var el = h('div', 'node');
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.dataset.id = id;
+      el.style.left = b.x + 'px'; el.style.top = b.y + 'px'; el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
+      var tag;
+      if (special === 'seed') {
+        el.classList.add('seed');
+        tag = h('span', 'tag', 'IDEA · 一句话想法'); tag.style.setProperty('--t', '#fff3b8');
+        el.appendChild(tag); el.appendChild(h('span', 'dot'));
+        el.appendChild(h('span', 'label', trunc(title, 22)));
+        el.title = seedText;
+      } else if (special === 'boundary') {
+        el.classList.add('boundary');
+        el.appendChild(h('span', 'label', n.label));
+        el.title = (n.dir === 'in' ? '父层输入端口：' : '父层输出端口：') + n.other + (n.contract ? '\n契约：' + n.contract : '');
+      } else {
+        var t = tagFor(n);
+        tag = h('span', 'tag', t.text); tag.style.setProperty('--t', t.bg);
+        el.appendChild(tag);
+        if (n.role === 'hub') el.classList.add('hub');
+        if (n.status === 'hole') { el.classList.add('hole'); el.appendChild(h('span', 'qicon', '?')); }
+        else if (n.status === 'fog') { el.classList.add('fog'); el.appendChild(h('span', 'qicon', '+')); }
+        else if (n.status === 'super_node') {
+          el.classList.add('super');
+          var sinfo = SUBSYSTEMS[n.id];
+          if (sinfo && !sinfo.ready) el.classList.add('unready');
+          el.appendChild(subsystemThumb(n));
+          el.addEventListener('dblclick', function (ev) { ev.stopPropagation(); enterScope(n.id); });
+        } else {
+          var dot = h('span', 'dot'); dot.style.setProperty('--c', FAM[famFor(roleOf(n))].dot); el.appendChild(dot);
+        }
+        el.appendChild(h('span', 'label', displayLabel(n)));
+        if (n.status === 'solid') {
+          var st0 = stateOf(n.id);
+          if (st0.impl !== 'planned' || st0.verify !== 'none') {
+            var pillText = IMPL_TEXT[st0.impl] + (st0.verify !== 'none' ? ' · ' + VERIFY_TEXT[st0.verify] : '');
+            el.appendChild(h('span', 'impl-pill ' + st0.impl, pillText));
+          }
+        } else if (n.status === 'super_node') {
+          var lv = leavesOf(n), nb = lv.filter(function (c) { return stateOf(c.id).impl === 'built'; }).length;
+          if (nb) el.appendChild(h('span', 'impl-pill' + (nb === lv.length ? ' built' : ' building'), nb + '/' + lv.length + ' 已实现'));
+          else {
+            // Not implemented yet: show how far the inside has been decided instead.
+            var kids = (n.children || []).filter(function (c) { return c.status !== 'fog'; });
+            var settled = kids.filter(function (c) { return c.status === 'solid' || c.status === 'super_node'; }).length;
+            var ready = !!(SUBSYSTEMS[n.id] && SUBSYSTEMS[n.id].ready);
+            el.appendChild(h('span', 'impl-pill' + (ready ? ' built' : ''), (ready ? '已贯通 · ' : '已确定 ') + settled + '/' + kids.length));
+          }
+        }
+        if (id === nextFocus) el.appendChild(h('span', 'next-pill', '下一个决定'));
+        el.title = displayLabel(n) + (n.spec ? '\n' + n.spec : '') + (n.status === 'super_node' ? '\n（双击进入子系统）' : '');
+      }
+      el.addEventListener('click', function (ev) { ev.stopPropagation(); select(id); });
+      el.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(id); } });
+      el.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+      nodesLayer.appendChild(el);
+      nodeEls.set(id, el);
+    }
+
+    if (hasSeed) makeNode('__seed__', null, 'seed');
+    bPorts.in.forEach(function (p) { makeNode(p.id, p, 'boundary'); });
+    bPorts.out.forEach(function (p) { makeNode(p.id, p, 'boundary'); });
+    nodes.forEach(function (n) { makeNode(n.id, n); });
+
+    edgeEls = [];
+
+    // Edge routing that steers around node boxes: try the layout's own path
+    // first, then detour lanes (pipeline) or stronger bends (star / ring), and
+    // keep whichever candidate crosses the fewest other nodes.
+    var probe = sv('path', { d: 'M0,0', fill: 'none' });
+    probe.style.visibility = 'hidden';
+    svg.appendChild(probe);
+    function crossedBoxes(d, skip) {
+      probe.setAttribute('d', d);
+      var len = probe.getTotalLength(), hit = new Set();
+      for (var t = 8; t < len - 8; t += 9) {
+        var pt = probe.getPointAtLength(t);
+        boxes.forEach(function (b, id) {
+          if (hit.has(id) || skip.indexOf(id) >= 0) return;
+          if (pt.x > b.x - 5 && pt.x < b.x + b.w + 5 && pt.y > b.y - 5 && pt.y < b.y + b.h + 5) hit.add(id);
+        });
+      }
+      return hit;
+    }
+    function routeEdge(fromId, toId, opts) {
+      opts = opts || {};
+      if (opts.grid) return orthoPath(opts.grid);
+      var a = boxes.get(fromId), b = boxes.get(toId);
+      var base = sidePath(a, b, opts);
+      if (opts.feedback && curLayout === 'pipeline') return base;   // feedback lanes already run below everything
+      var skip = [fromId, toId];
+      var hit = crossedBoxes(base.d, skip);
+      if (!hit.size) return base;
+      var best = base, bestN = hit.size, cands = [];
+      var ax = a.x + a.w, ay = a.y + a.h / 2, bx = b.x, by = b.y + b.h / 2;
+      if (curLayout === 'pipeline' && !opts.reversePair && bx - ax > 24) {
+        var obs = Array.from(hit).map(function (id) { return boxes.get(id); });
+        var x0 = Math.max(ax + 20, Math.min.apply(null, obs.map(function (o) { return o.x; })) - 26);
+        var x1 = Math.min(bx - 20, Math.max.apply(null, obs.map(function (o) { return o.x + o.w; })) + 26);
+        var top = Math.min.apply(null, obs.map(function (o) { return o.y; })) - 30;
+        var bot = Math.max.apply(null, obs.map(function (o) { return o.y + o.h; })) + 30;
+        var mid = (ay + by) / 2;
+        [top, bot].sort(function (p1, p2) { return Math.abs(p1 - mid) - Math.abs(p2 - mid); }).forEach(function (lane) {
+          var pts = [{ x: ax, y: ay }];
+          if (x1 > x0) pts.push({ x: x0, y: lane }, { x: x1, y: lane });
+          else pts.push({ x: (ax + bx) / 2, y: lane });
+          pts.push({ x: bx, y: by });
+          cands.push({ d: smoothThrough(pts), gap: base.gap });
+        });
+      } else {
+        [70, -70, 140, -140, 210, -210].forEach(function (bend) { cands.push(curvedBetween(a, b, bend)); });
+      }
+      for (var i = 0; i < cands.length && bestN; i++) {
+        var n = crossedBoxes(cands[i].d, skip).size;
+        if (n < bestN) { best = cands[i]; bestN = n; }
+      }
+      return best;
+    }
+
+    function addEdge(path, cls, meta) {
+      var p = sv('path', { d: path.d, 'class': 'edge ' + cls });
+      var isFogLink = cls.indexOf('foglink') >= 0;
+      var isBidir = meta && meta.kind === 'bidirectional';
+      var isFeedback = meta && meta.kind === 'feedback';
+      var marker = (isFogLink || (meta && meta.noArrow)) ? '' : (cls.indexOf('pending') >= 0 ? 'url(#arrow-pending)' : (isFeedback ? 'url(#arrow-feedback)' : 'url(#arrow)'));
+      if (marker) {
+        p.setAttribute('marker-end', marker);
+        if (isBidir) p.setAttribute('marker-start', marker);
+      }
+      svg.appendChild(p);
+      var rec = { el: p, cls: cls, marker: marker, bidir: isBidir, feedback: isFeedback, dots: [], meta: meta, gap: path.gap, fog: isFogLink };
+      if (!isFogLink && cls.indexOf('boundarylink') < 0 && !/\bdep\b/.test(cls)) {
+        var len = p.getTotalLength();
+        [Math.min(11, len * 0.2), Math.max(len - 20, len * 0.7)].forEach(function (at) {
+          var pt = p.getPointAtLength(at);
+          var dot = sv('circle', { cx: pt.x, cy: pt.y, r: 3.4, 'class': 'edot' + (isFeedback ? ' feedback' : '') });
+          svg.appendChild(dot); rec.dots.push(dot);
+        });
+      }
+      edgeEls.push(rec);
+      return rec;
+    }
+
+    // Seed edges: attach to zero-indegree nodes, else entry/hub anchor so rings & stars never orphan IDEA.
+    if (hasSeed) {
+      var seedTargets = [];
+      if (curTopology === 'star') {
+        var hNode = active.find(function (n) { return n.role === 'hub'; }) || active[0];
+        if (hNode) seedTargets = [hNode];
+      } else if (curTopology === 'ring') {
+        var eNode = active.find(function (n) { return n.role === 'entry'; }) || active[0];
+        if (eNode) seedTargets = [eNode];
+      } else {
+        seedTargets = active.filter(function (n) {
+          return !aEdges.some(function (e) { return e.to === n.id && e.kind !== 'feedback'; });
+        });
+        if (!seedTargets.length && active.length) seedTargets = [active[0]];
+      }
+      seedTargets.forEach(function (n) {
+        var onSkel = skeleton && skeleton[0] === n.id;
+        addEdge(routeEdge('__seed__', n.id), onSkel ? 'skeleton' : '', { from: '__seed__', to: n.id, contract: '', kind: 'primary' });
+      });
+    }
+
+    // Boundary port links when inside a subsystem
+    var entryIds = (curContainer.entry_children || []).filter(function (id) { return boxes.has(id); });
+    if (!entryIds.length && active.length) entryIds = [active[0].id];
+    var exitIds = (curContainer.exit_children || []).filter(function (id) { return boxes.has(id); });
+    if (!exitIds.length && active.length) exitIds = [active[active.length - 1].id];
+    if (curLayout === 'grid' && gridBus && (bPorts.in.length || bPorts.out.length)) {
+      var busLink = function (pts, meta) { addEdge(orthoPath(pts), 'boundarylink', meta); };
+      [['in', gridBus.inX, entryIds, gridBus.enter], ['out', gridBus.outX, exitIds, gridBus.leave]].forEach(function (side) {
+        var ports = bPorts[side[0]], bx = side[1];
+        if (!ports.length) return;
+        // A piece lights up with every node whose path runs through it: each port reaches each entry (or exit) via the bus.
+        var portIds = ports.map(function (p) { return p.id; });
+        var stops = [];   // where each port and each entry (or exit) meets the bus
+        ports.forEach(function (p) {
+          var b = boxes.get(p.id), py = b.y + b.h / 2;
+          stops.push({ y: py, id: p.id, port: true });
+          var edge = side[0] === 'in' ? b.x + b.w : b.x;
+          if (side[0] === 'in') busLink([{ x: edge, y: py }, { x: bx, y: py }], { from: p.id, to: entryIds[0], contract: p.contract, kind: 'primary', noArrow: true, rel: [p.id].concat(side[2]) });
+          else busLink([{ x: bx, y: py }, { x: edge, y: py }], { from: exitIds[0], to: p.id, contract: p.contract, kind: 'primary', rel: [p.id].concat(side[2]) });
+          if (p.contract && p.contract !== 'TBD') {
+            gridLabels.set(side[0] === 'in' ? p.id + '\u0000' + entryIds[0] : exitIds[0] + '\u0000' + p.id,
+              { x: (edge + bx) / 2, y: py, w: chipW(p.contract) });
+          }
+        });
+        side[2].forEach(function (id) {
+          var pts = side[3].call(gridBus, id);
+          if (!pts) return;
+          stops.push({ y: side[0] === 'in' ? pts[0].y : pts[pts.length - 1].y, id: id });
+          busLink(pts, side[0] === 'in' ? { from: ports[0].id, to: id, kind: 'primary', rel: portIds.concat(id) } : { from: id, to: ports[0].id, kind: 'primary', noArrow: true, rel: portIds.concat(id) });
+        });
+        // The bus is cut at every stop; a piece lights up only for port/node pairs whose run along the bus covers it.
+        var ys = stops.map(function (t) { return t.y; }).sort(function (a, b) { return a - b; })
+          .filter(function (v, i, a) { return i === 0 || v - a[i - 1] > 0.5; });
+        for (var k = 0; k + 1 < ys.length; k++) {
+          var lo = ys[k], hi = ys[k + 1], on = new Set();
+          stops.forEach(function (pt) {
+            if (!pt.port) return;
+            stops.forEach(function (nd) {
+              if (nd.port) return;
+              if (Math.min(pt.y, nd.y) <= lo + 0.5 && Math.max(pt.y, nd.y) >= hi - 0.5) { on.add(pt.id); on.add(nd.id); }
+            });
+          });
+          if (on.size) addEdge({ d: 'M' + bx + ',' + lo + ' L' + bx + ',' + hi, gap: 120 }, 'boundarylink', { kind: 'primary', noArrow: true, rel: Array.from(on) });
+        }
+      });
+    } else {
+    bPorts.in.forEach(function (p) {
+      entryIds.forEach(function (eid) {
+        addEdge(routeEdge(p.id, eid), 'boundarylink', { from: p.id, to: eid, contract: p.contract, kind: 'primary' });
+      });
+    });
+    bPorts.out.forEach(function (p) {
+      exitIds.forEach(function (xid) {
+        addEdge(routeEdge(xid, p.id), 'boundarylink', { from: xid, to: p.id, contract: p.contract, kind: 'primary' });
+      });
+    });
+    }
+
+    // Graph edges
+    var pairSet = new Set(edges.map(function (e) { return e.from + '\u0000' + e.to; }));
+    var fbIdx = 0;
+    edges.forEach(function (e) {
+      var key = e.from + '\u0000' + e.to;
+      if (fogLinkedEdge.has(key)) return;
+      var A = byId.get(e.from), B = byId.get(e.to);
+      var clsList = [];
+      if (isFog(A) || isFog(B)) clsList.push('foglink');
+      else if (A.status === 'hole' || B.status === 'hole') clsList.push('pending');
+      else if (skelEdges.has(key)) clsList.push('skeleton');
+      if (e.kind === 'feedback') clsList.push('feedback');
+      if (e.kind === 'bidirectional') clsList.push('bidir');
+      if (e.dep) clsList.push('dep');
+      var hasReverse = pairSet.has(e.to + '\u0000' + e.from);
+      var laneY = bandBottom + dy + 56 + (fbIdx * 36);
+      if (e.kind === 'feedback') fbIdx++;
+      addEdge(
+        routeEdge(e.from, e.to, { feedback: e.kind === 'feedback', reversePair: hasReverse, laneY: laneY, route: edgeRoutes.get(key), grid: gridPts.get(key) }),
+        clsList.join(' '),
+        e
+      );
+    });
+
+    fogLinks.forEach(function (l) {
+      var fb = boxes.get(l.fog), d;
+      if (l.side === 'below') d = vPath(l.ax, l.ay, fb.x + fb.w / 2, fb.y - 2);
+      else d = vPath(fb.x + fb.w / 2, fb.y + fb.h, l.ax, l.ay);
+      var meta = l.link.kind === 'node'
+        ? edges.filter(function (e) { return (e.from === l.fog && e.to === l.link.id) || (e.to === l.fog && e.from === l.link.id); })[0]
+        : { from: l.fog, to: '__group__', contract: '', kind: 'primary' };
+      addEdge({ d: d, gap: 150 }, 'foglink', meta);
+    });
+    probe.remove();
+
+    renderBadges();
+    if (!keepSelection || !boxes.has(state.selected)) state.selected = null;
+    matches = null;
+    document.getElementById('search').value = '';
+    document.getElementById('searchCount').textContent = '';
+    applyView();
+    renderPanel();
+    fit();
   }
 
-  if (hasSeed) {
-    var sb = boxes.get('__seed__');
-    active.forEach(function (n) {
-      if (predA.get(n.id).length) return;
-      var onSkel = skeleton && skeleton[0] === n.id;
-      addEdge(sidePath(sb, boxes.get(n.id)), onSkel ? 'skeleton' : '', { from: '__seed__', to: n.id, contract: '' });
+  function enterScope(superId) {
+    var sn = ALL_BY_ID.get(superId);
+    if (!sn || sn.status !== 'super_node') return;
+    // Build full stack from root down to superId
+    var stack = [];
+    var cur = superId;
+    while (cur) { stack.unshift(cur); cur = PARENT_OF.get(cur); }
+    state.scopeStack = stack;
+    state.selected = null;
+    renderScope(false);
+  }
+  function jumpStack(depth) {
+    state.scopeStack = state.scopeStack.slice(0, depth);
+    state.selected = null;
+    renderScope(false);
+  }
+
+  function renderBadges() {
+    badges.textContent = '';
+    if (state.scopeStack.length) {
+      var rootBtn = h('button', 'badge crumb', '⌂ 全局 (' + (TOPO_TEXT[(DATA && DATA.topology) || 'pipeline'] || '流水线') + ')');
+      rootBtn.type = 'button';
+      rootBtn.addEventListener('click', function () { jumpStack(0); });
+      badges.appendChild(rootBtn);
+      state.scopeStack.forEach(function (sid, i) {
+        var sn = ALL_BY_ID.get(sid);
+        var st = (SUBSYSTEMS[sid] && SUBSYSTEMS[sid].topology) || (sn && sn.topology) || 'pipeline';
+        var b = h('button', 'badge crumb', '› ' + (sn ? displayLabel(sn) : sid) + ' (' + (TOPO_TEXT[st] || st) + ')');
+        b.type = 'button';
+        b.addEventListener('click', function () { jumpStack(i + 1); });
+        badges.appendChild(b);
+      });
+    } else {
+      badges.appendChild(h('span', 'badge info', '拓扑 ' + (TOPO_TEXT[curTopology] || curTopology) + (CFG.preset ? ' · ' + CFG.preset : '')));
+    }
+
+    var holeCount = nodes.filter(function (x) { return x.status === 'hole'; }).length;
+    var solidCount = nodes.filter(function (x) { return x.status === 'solid'; }).length;
+    if (skeleton) {
+      var skLabel = curTopology === 'ring' ? '闭环已贯通' : (curTopology === 'star' ? '星形中枢已贯通' : '最小闭环已贯通');
+      badges.appendChild(h('span', 'badge ok', '✓ ' + skLabel + ' · ' + skeleton.length + ' 节点'));
+    }
+    if (nextFocus) {
+      var nb2 = h('button', 'badge next', '→ 下一个决定：' + trunc(displayLabel(byId.get(nextFocus)), 12)); nb2.type = 'button';
+      nb2.addEventListener('click', function () { select(nextFocus, { center: true, force: true }); });
+      badges.appendChild(nb2);
+    }
+    if (holeCount > LIMITS.holes) badges.appendChild(h('span', 'badge warn', '⚠ 待定节点 ' + holeCount + ' / 上限 ' + LIMITS.holes));
+    if (solidCount > LIMITS.solids) badges.appendChild(h('span', 'badge warn', '⚠ 已确定节点 ' + solidCount + ' > ' + LIMITS.solids + '，建议折叠'));
+    curWarnings.forEach(function (w) {
+      if (w.indexOf('CHAIN_TOO_LONG') >= 0) badges.appendChild(h('span', 'badge warn', '⚠ 链长超限'));
+      else if (w.indexOf('HUB_OVERLOADED') >= 0) badges.appendChild(h('span', 'badge warn', '⚠ 中枢过载'));
+      else if (w.indexOf('CYCLE_TOO_LONG') >= 0) badges.appendChild(h('span', 'badge warn', '⚠ 闭环过长'));
     });
   }
-  edges.forEach(function (e) {
-    var key = e.from + '\u0000' + e.to;
-    if (fogLinkedEdge.has(key)) return;
-    var A = byId.get(e.from), B = byId.get(e.to);
-    var cls = (isFog(A) || isFog(B)) ? 'foglink' : (A.status === 'hole' || B.status === 'hole') ? 'pending' : (skelEdges.has(key) ? 'skeleton' : '');
-    addEdge(sidePath(boxes.get(e.from), boxes.get(e.to)), cls, e);
-  });
-  fogLinks.forEach(function (l) {
-    var fb = boxes.get(l.fog), d;
-    if (l.side === 'below') d = vPath(l.ax, l.ay, fb.x + fb.w / 2, fb.y - 2);
-    else d = vPath(fb.x + fb.w / 2, fb.y + fb.h, l.ax, l.ay);
-    var meta = l.link.kind === 'node'
-      ? edges.filter(function (e) { return (e.from === l.fog && e.to === l.link.id) || (e.to === l.fog && e.from === l.link.id); })[0]
-      : { from: l.fog, to: '__group__', contract: '' };
-    addEdge({ d: d, gap: 150 }, 'foglink', meta);
-  });
 
-  // ------------------------------------------------------- view state
-  var state = { selected: null, query: '', showFog: true, showContracts: false };
-  var matches = null;
-
+  // ------------------------------------------------------- selection & chips
+  function touches(r, id) {
+    return !!(r.meta && id && (r.meta.from === id || r.meta.to === id || (r.meta.rel && r.meta.rel.indexOf(id) >= 0)));
+  }
   function neighbours(id) {
     var s = new Set([id]);
-    edgeEls.forEach(function (r) { if (r.meta && (r.meta.from === id || r.meta.to === id)) { s.add(r.meta.from); s.add(r.meta.to); } });
+    edgeEls.forEach(function (r) {
+      if (!touches(r, id)) return;
+      // On a bus, a node reaches the ports and a port reaches the nodes; siblings on the bus are not neighbours.
+      var port = function (x) { return x.indexOf('__b') === 0; };
+      if (r.meta.rel) r.meta.rel.forEach(function (x) { if (port(x) !== port(id)) s.add(x); });
+      else { s.add(r.meta.from); s.add(r.meta.to); }
+    });
     return s;
   }
   function visible(id) { var n = byId.get(id); return !n || state.showFog || !isFog(n); }
@@ -741,13 +1669,15 @@
     chipsLayer.textContent = '';
     edgeEls.forEach(function (r) {
       if (r.fog || !r.meta || !r.meta.contract || r.meta.contract === 'TBD') return;
-      var hot = !!state.selected && (r.meta.from === state.selected || r.meta.to === state.selected);
+      var hot = touches(r, state.selected);
       if (!hot && !state.showContracts) return;
-      var len = r.el.getTotalLength(), pt = r.el.getPointAtLength(len / 2);
-      var chip = h('div', 'chip' + (hot ? ' hot' : ''), r.meta.contract);
-      chip.title = r.meta.from + ' → ' + r.meta.to + '\n' + r.meta.contract;
-      chip.style.left = pt.x + 'px'; chip.style.top = pt.y + 'px';
-      chip.style.maxWidth = Math.max(70, Math.min(170, r.gap - 10)) + 'px';
+      var at = gridLabels.get(r.meta.from + '\u0000' + r.meta.to), pt;
+      if (!at) { var len = r.el.getTotalLength(); pt = r.el.getPointAtLength(len / 2); }
+      var chip = h('div', 'chip' + (hot ? ' hot' : '') + (r.feedback ? ' feedback' : ''), r.meta.contract);
+      chip.title = r.meta.from + (r.bidir ? ' ↔ ' : ' → ') + r.meta.to + '\n' + r.meta.contract;
+      chip.style.left = (at ? at.x : pt.x) + 'px'; chip.style.top = (at ? at.y : pt.y) + 'px';
+      chip.style.maxWidth = (at ? at.w : Math.max(70, Math.min(170, r.gap - 10))) + 'px';
+      if (at) chip.style.webkitLineClamp = String(CHIP_LINES);
       chipsLayer.appendChild(chip);
     });
   }
@@ -767,12 +1697,16 @@
       g.el.classList.toggle('dim', !on);
     });
     edgeEls.forEach(function (r) {
-      var hot = !!state.selected && r.meta && (r.meta.from === state.selected || r.meta.to === state.selected);
+      var hot = touches(r, state.selected);
       var dim = matches ? true : (!!state.selected && !hot);
       r.el.classList.toggle('hot', hot);
       r.el.classList.toggle('dim', dim && !hot);
       r.dots.forEach(function (d) { d.classList.toggle('dim', dim && !hot); });
-      if (r.marker) r.el.setAttribute('marker-end', hot ? 'url(#arrow-hot)' : r.marker);
+      if (r.marker) {
+        var mk = hot ? 'url(#arrow-hot)' : r.marker;
+        r.el.setAttribute('marker-end', mk);
+        if (r.bidir) r.el.setAttribute('marker-start', mk);
+      }
     });
     document.getElementById('btnFog').setAttribute('aria-pressed', String(state.showFog));
     document.getElementById('btnContracts').setAttribute('aria-pressed', String(state.showContracts));
@@ -781,7 +1715,7 @@
 
   function setHash(id) {
     try {
-      var url = location.pathname + location.search + (id && id !== '__seed__' ? '#' + encodeURIComponent(id) : '');
+      var url = location.pathname + location.search + (id && id.indexOf('__') !== 0 ? '#' + encodeURIComponent(id) : '');
       history.replaceState(null, '', url);
     } catch (e) {}
   }
@@ -796,7 +1730,6 @@
   }
 
   // ------------------------------------------------------------ panel
-  var panel = document.getElementById('panel');
   function section(titleText) { var s = h('div', 'sec'); s.appendChild(h('h4', null, titleText)); panel.appendChild(s); return s; }
   function listOrEmpty(sec, items, emptyText) {
     if (!items || !items.length) { sec.appendChild(h('div', 'empty', emptyText)); return; }
@@ -804,7 +1737,11 @@
     items.forEach(function (t) { ul.appendChild(h('li', null, t)); });
     sec.appendChild(ul);
   }
-  function nameOf(id) { if (id === '__seed__') return '初始想法'; var n = byId.get(id); return n ? displayLabel(n) : id; }
+  function nameOf(id) {
+    if (id === '__seed__') return '初始想法';
+    var n = byId.get(id) || ALL_BY_ID.get(id);
+    return n ? displayLabel(n) : id;
+  }
   function jumpButton(id, head, body, extraCls) {
     var b = h('button', 'crow' + (extraCls ? ' ' + extraCls : '')); b.type = 'button';
     b.appendChild(h('span', 'from', head));
@@ -816,8 +1753,9 @@
     if (!list.length) { sec.appendChild(h('div', 'empty', dir === 'in' ? '无 · 起始边界' : '无 · 最终交付')); return; }
     var rows = h('div', 'rows');
     list.forEach(function (e) {
-      var other = dir === 'in' ? e.from : e.to;
-      rows.appendChild(jumpButton(other, (dir === 'in' ? '← ' : '→ ') + nameOf(other),
+      var other = e.kind === 'bidirectional' ? (e.from === state.selected ? e.to : e.from) : (dir === 'in' ? e.from : e.to);
+      var prefix = e.kind === 'bidirectional' ? '↔ ' : (e.kind === 'feedback' ? (dir === 'in' ? '↺ ' : '↻ ') : (dir === 'in' ? '← ' : '→ '));
+      rows.appendChild(jumpButton(other, prefix + nameOf(other) + (e.kind !== 'primary' ? ' [' + e.kind + ']' : ''),
         e.contract && e.contract !== 'TBD' ? e.contract : 'TBD · 契约待定'));
     });
     sec.appendChild(rows);
@@ -835,30 +1773,41 @@
   }
   function commandsFor(n) {
     var id = shq(n.id);
+    var inFlag = currentScopeId() ? ' --in ' + shq(currentScopeId()) : '';
     switch (n.status) {
       case 'hole': return [
-        ['arch focus --node ' + id, '让引擎围绕这个节点给出局部切片'],
-        ['arch collapse --node ' + id + ' --label "" --spec ""', '确定方案后锁定为实现规范'],
-        ['arch deactivate --node ' + id + ' --reason ""', '这一轮先不做：移入储备区'],
+        ['python3 .arch/scripts/arch_cli.py focus --node ' + id + inFlag, '围绕该节点给出局部切片'],
+        ['python3 .arch/scripts/arch_cli.py collapse --node ' + id + ' --label "" --spec ""' + inFlag, '确定方案后锁定为实现规范'],
+        ['python3 .arch/scripts/arch_cli.py promote --node ' + id + ' --topology star' + inFlag, '升级为带独立拓扑的子系统'],
+        ['python3 .arch/scripts/arch_cli.py deactivate --node ' + id + ' --reason ""' + inFlag, '这一轮先不做：移入储备区'],
       ];
-      case 'fog': return [['arch activate --node ' + id + ' --after "" --contract ""', '从储备区接回主线，成为待定节点']];
-      case 'super_node': return [['arch unfold --node ' + id, '展开模块，恢复子节点']];
+      case 'fog': return [['python3 .arch/scripts/arch_cli.py activate --node ' + id + ' --after "" --contract ""' + inFlag, '从储备区接回主线，成为待定节点']];
+      case 'super_node': return [
+        ['python3 .arch/scripts/arch_cli.py focus --in ' + id, '进入子系统作用域查看内部切片'],
+        ['python3 .arch/scripts/arch_cli.py unfold --node ' + id + inFlag, '展开模块，恢复子节点到当前层'],
+      ];
       default: return [
-        ['arch export-task --node ' + id, '导出编码任务卡，交给子代理实现'],
-        ['arch reset-node --node ' + id + ' --reason ""', '实现踩坑时退回待定，并记录原因'],
+        ['python3 .arch/scripts/arch_cli.py export-task --node ' + id + inFlag, '导出编码任务卡，交给子代理实现'],
+        ['python3 .arch/scripts/arch_cli.py promote --node ' + id + ' --topology ring' + inFlag, '向下拆解为子系统'],
+        ['python3 .arch/scripts/arch_cli.py reset-node --node ' + id + ' --reason ""' + inFlag, '实现踩坑时退回待定，并记录原因'],
       ];
     }
   }
 
   function renderPanel() {
     panel.textContent = '';
-    var n = state.selected && state.selected !== '__seed__' ? byId.get(state.selected) : null;
+    var n = state.selected && state.selected.indexOf('__') !== 0 ? byId.get(state.selected) : null;
+    var scopeId = currentScopeId();
     var head = h('div', 'p-head');
-    head.appendChild(h('span', 'p-kicker', n ? '节点详情' : '项目概览'));
+    head.appendChild(h('span', 'p-kicker', n ? '节点详情' : (scopeId ? '子系统概览' : '项目概览')));
     if (n) {
       var back = h('button', 'btn small', '← 概览'); back.type = 'button';
       back.addEventListener('click', function () { select(null); });
       head.appendChild(back);
+    } else if (scopeId) {
+      var up = h('button', 'btn small', '↑ 返回上层'); up.type = 'button';
+      up.addEventListener('click', function () { jumpStack(state.scopeStack.length - 1); });
+      head.appendChild(up);
     }
     panel.appendChild(head);
 
@@ -870,22 +1819,52 @@
       var idRow = h('div', 'p-id'); idRow.appendChild(h('span', null, 'id: ' + n.id));
       var cp = h('button', 'btn small', '复制 ID'); cp.type = 'button';
       cp.addEventListener('click', function () { copyText(n.id, cp); });
-      idRow.appendChild(cp); panel.appendChild(idRow);
+      idRow.appendChild(cp);
+      if (n.status === 'super_node') {
+        var drill = h('button', 'btn small primary', '进入子系统 →'); drill.type = 'button';
+        drill.addEventListener('click', function () { enterScope(n.id); });
+        idRow.appendChild(drill);
+      }
+      panel.appendChild(idRow);
 
       var info = [STATUS_TEXT[n.status] || n.status, '类型 ' + (n.type || 'port')];
+      if (n.role) info.push('角色 ' + n.role);
       if (n.stage) info.push('阶段 ' + n.stage);
+      if (n.status === 'super_node') {
+        var sm = SUBSYSTEMS[n.id] || {};
+        info.push('子系统拓扑 ' + (sm.topology || n.topology || 'pipeline') + ' · ' + (sm.ready ? '已贯通' : '未贯通'));
+      }
       if (n.id === nextFocus) info.push('→ 引擎建议的下一个决定');
       if (skeleton && skeleton.indexOf(n.id) >= 0) info.push('✓ 位于最小闭环上');
       section('状态').appendChild(h('div', 'box mono', info.join('\n')));
       section('规范 · SPEC').appendChild(h('div', 'box', n.spec || '无描述'));
       if (n.status === 'super_node') {
-        var kids = section('折叠的子节点 · ' + childCount(n));
-        listOrEmpty(kids, (n.children || []).map(function (ch) { return displayLabel(ch) + '（' + ch.id + '）'; }), '无');
+        var kids = section('子系统节点 · ' + childCount(n));
+        listOrEmpty(kids, (n.children || []).map(function (ch) { return displayLabel(ch) + '（' + ch.id + ' · ' + ch.status + '）'; }), '无');
       }
-      contractRows(section('输入契约 · IN'), edges.filter(function (e) { return e.to === n.id; }), 'in');
-      contractRows(section('输出契约 · OUT'), edges.filter(function (e) { return e.from === n.id; }), 'out');
-      if (n.file_path || n.last_tag) {
-        section('实现绑定').appendChild(h('div', 'box mono', (n.file_path ? '📁 ' + n.file_path : '未绑定源码') + (n.last_tag ? '\n🏷 ' + n.last_tag : '')));
+      contractRows(section('输入契约 · IN'), edges.filter(function (e) { return e.to === n.id || (e.kind === 'bidirectional' && e.from === n.id); }), 'in');
+      contractRows(section('输出契约 · OUT'), edges.filter(function (e) { return e.from === n.id || (e.kind === 'bidirectional' && e.to === n.id); }), 'out');
+      if (n.status === 'super_node') {
+        var lv2 = leavesOf(n);
+        var nb2 = lv2.filter(function (c) { return stateOf(c.id).impl === 'built'; }).length;
+        section('实现进度').appendChild(h('div', 'box mono', nb2 + ' / ' + lv2.length + ' 个子节点已实现'));
+      } else {
+        var st = stateOf(n.id);
+        var stLines = ['实现：' + IMPL_TEXT[st.impl], '验证：' + VERIFY_TEXT[st.verify] + (st.date ? '（' + st.date + '）' : '')];
+        st.files.forEach(function (f) { stLines.push('📁 ' + f); });
+        if (!st.files.length) stLines.push('未绑定源码');
+        if (n.last_tag) stLines.push('🏷 ' + n.last_tag);
+        st.refs.forEach(function (r) { stLines.push('🔗 ' + r); });
+        section('实现与验证').appendChild(h('div', 'box mono', stLines.join('\n')));
+      }
+      if (RECORDS.enabled) {
+        var ids = [n.id].concat(n.stage ? [n.stage] : []).concat(leavesOf(n).map(function (c) { return c.id; }));
+        var rel = (RECORDS.facts || []).filter(function (f) { return f.scope.indexOf('global') < 0 && scopeHit(f.scope, ids); }).map(function (f) { return f.line; })
+          .concat((RECORDS.graveyard || []).filter(function (g) { return ids.indexOf(g.node) >= 0; }).map(function (g) { return g.line; }));
+        listOrEmpty(section('相关事实与墓志'), rel, '暂无');
+        var ops = (RECORDS.open_items || []).filter(function (o) { return scopeHit(o.scope, ids); })
+          .map(function (o) { return '[' + o.id + '] ' + o.question + (o.blocking ? '（卡开发）' : ''); });
+        if (ops.length) listOrEmpty(section('待办项'), ops, '');
       }
       var cs = section('接下来可以');
       commandsFor(n).forEach(function (c) {
@@ -894,12 +1873,18 @@
         b.addEventListener('click', function () { copyText(c[0], b); });
         row.appendChild(b); cs.appendChild(row); cs.appendChild(h('div', 'note', c[1]));
       });
-      cs.appendChild(h('div', 'note', '命令中的 arch 指 README 里定义的 CLI 入口（uv run --no-project <技能目录>/scripts/arch_cli.py），在项目根目录执行。'));
       return;
     }
 
-    panel.appendChild(h('div', 'p-title', title));
-    if (seedText && seedText !== title) panel.appendChild(h('div', 'box', seedText));
+    panel.appendChild(h('div', 'p-title', scopeId ? displayLabel(curContainer) : title));
+    if (scopeId && curContainer.spec) panel.appendChild(h('div', 'box', curContainer.spec));
+    else if (!scopeId && seedText && seedText !== title) panel.appendChild(h('div', 'box', seedText));
+
+    var metaInfo = [
+      '拓扑：' + curTopology + '（' + (TOPO_TEXT[curTopology] || curTopology) + '）',
+      '预设：' + (CFG.preset || 'standard') + ' · 深度上限 ' + (CFG.max_depth || 2) + ' · 链长上限 ' + (CFG.max_chain_len || 6)
+    ];
+    section('拓扑与预设 · PRESET').appendChild(h('div', 'box mono', metaInfo.join('\n')));
 
     var counts = { solid: 0, hole: 0, fog: 0 };
     nodes.forEach(function (x) { if (x.status === 'super_node') counts.solid++; else if (counts[x.status] != null) counts[x.status]++; });
@@ -909,7 +1894,7 @@
       c2.appendChild(h('b', null, counts[s[0]])); c2.appendChild(h('span', null, s[1]));
       stats.appendChild(c2);
     });
-    section('节点统计 · STEP ' + (graph.step || 0)).appendChild(stats);
+    section('节点统计 · STEP ' + (ROOT_GRAPH.step || 0)).appendChild(stats);
 
     if (nextFocus) {
       var nf = byId.get(nextFocus);
@@ -917,50 +1902,55 @@
     }
 
     var skS = section('最小闭环 · WALKING SKELETON');
-    if (skeleton) skS.appendChild(h('div', 'box chain', skeleton.map(nameOf).join('  →  ')));
-    else skS.appendChild(h('div', 'empty', '尚未贯通：还没有一条从入口到出口、不含待定节点的通路。'));
+    if (skeleton) {
+      var skText = curTopology === 'star'
+        ? (skeleton.length === 1 ? nameOf(skeleton[0]) : nameOf(skeleton[0]) + ' ↔ [' + skeleton.slice(1).map(nameOf).join(', ') + ']')
+        : skeleton.map(nameOf).join('  →  ');
+      skS.appendChild(h('div', 'box chain', skText));
+    } else {
+      skS.appendChild(h('div', 'empty', '尚未贯通：当前作用域还没有不含待定节点的可运行骨架。'));
+    }
 
-    listOrEmpty(section('已验证事实 · GROUND TRUTH'), DATA && DATA.ground_truth, '暂无记录');
-    listOrEmpty(section('踩坑记录 · GRAVEYARD'), DATA && DATA.graveyard, '暂无记录');
-
-    var lg = section('图例');
-    var legend = h('div', 'legend');
-    [['已确定', 'var(--surface)', 'solid'], ['待定 ?', 'repeating-linear-gradient(135deg,var(--amber-stripe) 0 3px,var(--amber-soft) 3px 6px)', 'dashed'],
-     ['储备 Fog', 'repeating-linear-gradient(135deg,var(--fog) 0 3px,var(--fog-stripe) 3px 6px)', 'dashed']].forEach(function (l) {
-      var s = h('span'); var i = h('i'); i.style.background = l[1]; i.style.borderStyle = l[2];
-      s.appendChild(i); s.appendChild(document.createTextNode(l[0])); legend.appendChild(s);
+    var progress = { built: 0, building: 0, planned: 0 }, verified = 0, decided = 0;
+    nodes.forEach(function (x) {
+      var pool = x.status === 'super_node' ? leavesOf(x) : [x];
+      pool.forEach(function (c) {
+        if (c.status !== 'solid') return;
+        decided++;
+        var sc = stateOf(c.id); progress[sc.impl]++;
+        if (sc.verify !== 'none') verified++;
+      });
     });
-    lg.appendChild(legend);
+    var pstats = h('div', 'stats');
+    [['built', '已实现', '#a8e2c0'], ['building', '实现中', '#f8d877'], ['planned', '未实现', '#e9e4da']].forEach(function (s) {
+      var c3 = h('div', 'stat'); c3.style.background = s[2];
+      c3.appendChild(h('b', null, progress[s[0]])); c3.appendChild(h('span', null, s[1]));
+      pstats.appendChild(c3);
+    });
+    var psec = section('实现进度 · ' + decided + ' 个已确定节点');
+    psec.appendChild(pstats);
+    psec.appendChild(h('div', 'note', '其中 ' + verified + ' 个做过验证（单测 / 接口 / 真机）。'));
+
+    if (RECORDS.enabled) {
+      var openItems = (RECORDS.open_items || []).slice().sort(function (a, b) { return (b.blocking ? 1 : 0) - (a.blocking ? 1 : 0); });
+      listOrEmpty(section('待办项 · OPEN ' + openItems.length), openItems.map(function (o) {
+        return '[' + o.id + '] ' + o.question + '（' + (o.scope || ['global']).join(', ') + (o.blocking ? ' · 卡开发' : '') + '）';
+      }), '暂无');
+      if (RECORDS.legacy_open) section('未分类遗留').appendChild(h('div', 'note', RECORDS.legacy_open + ' 条迁移遗留记录待人工处理：arch legacy list'));
+    }
+    var scoped = RECORDS.enabled ? (RECORDS.facts || []).filter(function (f) { return f.scope.indexOf('global') < 0; }).length : 0;
+    listOrEmpty(section(RECORDS.enabled ? '全局事实 · GLOBAL' : '已验证事实 · GROUND TRUTH'), DATA && DATA.ground_truth, '暂无记录');
+    if (scoped) panel.lastChild.appendChild(h('div', 'note', '另有 ' + scoped + ' 条节点 / 阶段事实，见各节点详情。'));
+    listOrEmpty(section('踩坑记录 · GRAVEYARD'), DATA && DATA.graveyard, '暂无记录');
 
     var ks = section('快捷键');
     var keys = h('div', 'keys');
-    [['/', '搜索节点（Enter 跳到第一个结果）'], ['← →', '沿连线走到上游 / 下游'], ['↑ ↓', '在同一阶段里切换'], ['F', '适配视图'], ['Esc', '取消选择或清空搜索']].forEach(function (k) {
+    [['/', '搜索节点'], ['双击模块', '下钻进入子系统'], ['Backspace', '返回上一层'], ['← →', '沿连线走到上游 / 下游'], ['F', '适配视图'], ['Esc', '取消选择']].forEach(function (k) {
       keys.appendChild(h('kbd', null, k[0])); keys.appendChild(h('span', null, k[1]));
     });
     ks.appendChild(keys);
-    ks.appendChild(h('div', 'note', '选中节点后，地址栏的 #节点ID 可以直接分享或收藏。'));
     if (DATA && DATA.generated_at) panel.appendChild(h('div', 'meta', '导出于 ' + DATA.generated_at));
   }
-
-  // ------------------------------------------------------------- HUD
-  document.title = trunc(title, 30) + ' · 架构图';
-  document.getElementById('titleText').textContent = title;
-  document.getElementById('titlepill').title = seedText || title;
-  var stepEl = document.getElementById('stepNum');
-  stepEl.textContent = String(graph.step || 0).padStart(2, '0');
-  stepEl.title = '当前推演步数 Step ' + (graph.step || 0);
-
-  var badges = document.getElementById('badges');
-  var holeCount = nodes.filter(function (x) { return x.status === 'hole'; }).length;
-  var solidCount = nodes.filter(function (x) { return x.status === 'solid'; }).length;
-  if (skeleton) badges.appendChild(h('span', 'badge ok', '✓ 最小闭环已贯通 · ' + skeleton.length + ' 节点'));
-  if (nextFocus) {
-    var nb2 = h('button', 'badge next', '→ 下一个决定：' + trunc(displayLabel(byId.get(nextFocus)), 12)); nb2.type = 'button';
-    nb2.addEventListener('click', function () { select(nextFocus, { center: true, force: true }); });
-    badges.appendChild(nb2);
-  }
-  if (holeCount > limits.holes) badges.appendChild(h('span', 'badge warn', '⚠ 待定节点 ' + holeCount + ' / 上限 ' + limits.holes));
-  if (solidCount > limits.solids) badges.appendChild(h('span', 'badge warn', '⚠ 已确定节点 ' + solidCount + ' > ' + limits.solids + '，建议折叠'));
 
   // -------------------------------------------------------- pan/zoom
   var vp = document.getElementById('viewport');
@@ -993,7 +1983,6 @@
     var right = panelOpen ? 340 + 32 : 0;
     return { x: 0, y: top + 8, w: W - right, h: H - top - 8 - 64 };
   }
-  // On narrow screens the HUD rows wrap; stack them by their real heights.
   function stackHud() {
     var W = window.innerWidth, ids = ['toolbar', 'badges', 'panel', 'zoombar'];
     ids.forEach(function (id) { document.getElementById(id).style.top = ''; });
@@ -1045,7 +2034,7 @@
   vp.addEventListener('pointerup', endDrag);
   vp.addEventListener('pointercancel', endDrag);
 
-  // ---------------------------------------------------------- search
+  // ---------------------------------------------------------- search & controls
   var searchEl = document.getElementById('search');
   var searchCount = document.getElementById('searchCount');
   function runSearch() {
@@ -1075,7 +2064,6 @@
   });
   function clearSearch() { searchEl.value = ''; runSearch(); }
 
-  // ------------------------------------------------------- keyboard nav
   function navigable(id) { return id !== '__group__' && boxes.has(id) && visible(id); }
   function stepAlong(dir) {
     var id = state.selected;
@@ -1091,7 +2079,7 @@
   }
   function stepStage(dir) {
     var id = state.selected;
-    if (!id || id === '__seed__') { stepAlong(1); return; }
+    if (!id || id.indexOf('__') === 0) { stepAlong(1); return; }
     var st = String(byId.get(id).stage || '').trim();
     var peers = nodes.filter(function (n) { return String(n.stage || '').trim() === st && navigable(n.id); }).map(function (n) { return n.id; });
     if (!st) peers = peers.filter(function (pid) { return Math.abs(boxes.get(pid).x - boxes.get(id).x) < 30 || pid === id; });
@@ -1103,11 +2091,12 @@
 
   document.addEventListener('keydown', function (e) {
     var tag = e.target && e.target.tagName;
-    if (/INPUT|TEXTAREA/.test(tag)) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var handled = true;
     if (e.key === '/') { searchEl.focus(); searchEl.select(); }
     else if (e.key === 'Escape') { if (state.query) clearSearch(); else select(null); }
+    else if (e.key === 'Backspace' && state.scopeStack.length) { jumpStack(state.scopeStack.length - 1); }
     else if (e.key === 'ArrowRight') stepAlong(1);
     else if (e.key === 'ArrowLeft') stepAlong(-1);
     else if (e.key === 'ArrowDown') stepStage(1);
@@ -1144,19 +2133,25 @@
   var resizeT;
   window.addEventListener('resize', function () { clearTimeout(resizeT); resizeT = setTimeout(fit, 120); });
 
-  // ------------------------------------------------------- deep link
+  function selectDeep(id) {
+    if (!id || !ALL_BY_ID.has(id)) return;
+    var parent = PARENT_OF.get(id);
+    if (parent !== (currentScopeId() || null)) {
+      if (parent) enterScope(parent);
+      else jumpStack(0);
+    }
+    select(id, { center: true, force: true });
+  }
   function fromHash() {
     var id = '';
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) {}
-    return id && byId.has(id) ? id : null;
+    return id && ALL_BY_ID.has(id) ? id : null;
   }
-  window.addEventListener('hashchange', function () { var id = fromHash(); if (id !== state.selected) select(id, { center: true, force: true }); });
+  window.addEventListener('hashchange', function () { var id = fromHash(); if (id && id !== state.selected) selectDeep(id); });
 
-  applyView();
-  renderPanel();
-  fit();
+  renderScope(false);
   var initial = fromHash();
-  if (initial) select(initial, { center: true, force: true });
+  if (initial) selectDeep(initial);
 })();
 </script>
 </body>

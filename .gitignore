@@ -11,6 +11,8 @@ DerivedData/
 !/.arch/ground_truth.md
 !/.arch/graveyard.md
 !/.arch/grounding.json
+!/.arch/records.json
+!/.arch/open_items.md
 !/.arch/dashboard.html
 /.arch/.git/
 

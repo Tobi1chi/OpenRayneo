@@ -36,6 +36,8 @@ adb shell am start -n com.openrayneo.android/.MainActivity
 
 macOS的Homebrew JDK17可通过 `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home` 选择。默认Gradle输出在下一次构建生成；固定交付件放 `outputs/candidates/<版本>/`。`assembleRelease` 产出未签名包后由 `signRelease` 调 `apksigner` 做 v3-only 签名（minSdk 33）：密钥 `~/.openrayneo-signing/openrayneo-release.jks`（别名 `openrayneo`）、轮换链 `~/.openrayneo-signing/rotation.lineage`，口令存 macOS 钥匙串服务 `openrayneo-android-release`。密钥与 lineage 务必离线备份，丢失后无法再发布可覆盖升级的包；`~/.android/debug.keystore` 仍需保留以便日后再次轮换。不在文档或源码写入密码。系统阻止ADB安装时，把APK推送到手机Download后由用户手动安装。
 
+3D外观模型用Filament 1.75.1渲染；1.76起要求compileSdk 37，升级前一并处理。
+
 ## 连接与恢复
 
 1. 普通切换先在占用端断开眼镜，保留已有配对；Mac、手机和官方App同时争用会阻塞数据通道。

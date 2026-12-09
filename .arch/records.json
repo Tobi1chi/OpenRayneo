@@ -1,0 +1,550 @@
+{
+  "version": 1,
+  "settings": {
+    "global_fact_char_limit": 3000
+  },
+  "facts": [
+    {
+      "id": "GT-01",
+      "scope": [
+        "global"
+      ],
+      "text": "眼镜功能不能自定义；OpenRayneo只引出官方已有功能再二次处理。",
+      "constraint": "能力边界＝官方功能＋已验证接入路径；不假设可改固件、新增设备功能或存在未证实的官方输出。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-02",
+      "scope": [
+        "native_assistant_agent",
+        "live_voice_conversation"
+      ],
+      "text": "手机已有本机Agent，OpenRayneo暴露本地API供其接入。",
+      "constraint": "语义理解与回复归本机Agent，不另建远程Agent。例外（2026-11-21）：实时对话可用第三方全双工语音模型作语音前台，闲聊直接接话，推理／工具／记忆委派本机Agent并沿用其会话身份。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-04",
+      "scope": [
+        "audio_capture_and_summary",
+        "speaker_channel_policy",
+        "live_interpretation",
+        "live_voice_entry"
+      ],
+      "text": "说话人策略：双路ch1默认本人（ASR＋固定本人归属），ch2做声纹与分段；“小雷小雷”唤醒轮整轮默认本人（插话他人也归本人，已接受）；全天智记等混合单声道全量分段。",
+      "constraint": "不得把单声道一律当本人；落盘、补齐、转写来源、时间锚点与Agent交付保留通道出处并兼容旧资料。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-08",
+      "scope": [
+        "live_interpretation",
+        "live_provider_adapter"
+      ],
+      "text": "实时翻译两个通道都做，由Live模型撮合本人与对方对话；ASR→LLM→TTS级联实时性不达标。",
+      "constraint": "用第三方端到端同传模型，ch1／ch2各开一路单向会话。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-09",
+      "scope": [
+        "interpretation_audio_route",
+        "live_interpretation",
+        "live_voice_conversation"
+      ],
+      "text": "雷鸟眼镜没有扬声器。",
+      "constraint": "给本人的音频（译音、对话回答）只能走手机／Mac耳机，眼镜只收音和显示；无耳机时同传本人方向只显示HUD，实时对话可退回外放。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-10",
+      "scope": [
+        "glasses_native_navigation",
+        "android_navi"
+      ],
+      "text": "眼镜支持原生导航（用户已用官方App跑通）。官方511版：业务0x20，手机用高德AIoT智能眼镜SDK产出数据分片下发，眼镜端高德RTOS组件渲染、经手机HTTP代理0x60–0x66取瓦片；官方只接受walk／ride，驾车在手机端被排除。高德Key须绑“智能硬件”服务，未购技术服务许可仅限短期少量测试。",
+      "constraint": "OpenRayneo不自建0x20（见graveyard）；若日后重启，须用户自备Key、不复用官方App内置Key、开源包不内置Key，并重议HTTP代理。",
+      "source": "",
+      "date": "",
+      "supersedes": [],
+      "detail": "",
+      "imported_from": "ground_truth.md"
+    },
+    {
+      "id": "GT-11",
+      "scope": [
+        "native_assistant_agent"
+      ],
+      "text": "原生“小雷小雷”连续交互复用本机Agent对话（原GT-05）。",
+      "constraint": "录音、任务、wakeID／SID与Agent会话身份分开管理，回复核对当前轮次；显式“新建对话”轮换身份，取消只影响归属请求。",
+      "source": "",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-12",
+      "scope": [
+        "native_assistant_agent",
+        "speaker_channel_policy"
+      ],
+      "text": "用户要求Mac每次原生capture自动保存最近一轮完整WAV用于比对（原GT-06）。",
+      "constraint": "无arm、等待窗口或60秒截断；下一完整轮成功后旧文件进废纸篓，异常轮保留上一有效latest并区分captureID。",
+      "source": "",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-13",
+      "scope": [
+        "global"
+      ],
+      "text": "用户以.arch/为项目核心文档（原GT-07）。",
+      "constraint": "事实、墓志、待办只经arch CLI写入records.json，md由工具生成；不追加逐轮报告或重复架构图；.arch核心文件由主Git跟踪，影子库.arch/.git仅本机。文档范围、测试基线与拆分规则见AGENTS.md。",
+      "source": "",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-14",
+      "scope": [
+        "global"
+      ],
+      "text": "官方账户、官方云上传下载与HTTP代理是停用分支。",
+      "constraint": "不默认启用；任何需要眼镜网络代理的方案（如原生导航瓦片）须先重议。",
+      "source": "",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-15",
+      "scope": [
+        "mac_review_workspace",
+        "audio_capture_and_summary"
+      ],
+      "text": "记录同步：手机为权威源，Mac保存持久副本并可离线派生；文字／人物／总结默认补齐，原音按需经/v1/records/audio拉取。",
+      "constraint": "手机LAN同步走独立入口8767与sync token；设备与Agent接口只监听回环。字段以同步契约为准。",
+      "source": "docs/record-sync-contract.md",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-16",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "text": "声纹漏认根因：旧人物门槛0.70高于CAM++生产计分下的同人区间（同人约0.58–0.75，异人≤0.2）。双端默认门槛已改0.50，候选差距0.08；Mac实机复测本人全认、合成多人对话他人误认0%。",
+      "constraint": "门槛与计分方式联动调整，改参数前用case.json对照集复测；Android speakerThreshold留空即用默认。",
+      "source": "analysis/speaker-debug-2026-11-16/case.json#thresholdCalibration",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-17",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "text": "唤醒轮后两端各自在本机自动更新本人声纹（默认开）：无参考时一致片段≥10秒／3段／占比≥50%才建档，有参考时只收top-3≥0.50的片段，autoSamples最多10个FIFO。空档案时若唤醒轮全是他人会建错档。",
+      "constraint": "不改手动samples，导出与同步不含向量，Mac与手机声纹互不同步；建错档靠“清除自动样本”或手动登记纠正（已接受）。学习日志subsystem com.openrayneo.bridge／self-voice-learning。",
+      "source": "analysis/speaker-debug-2026-11-16/case.json#selfLearningRepro",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-18",
+      "scope": [
+        "speaker_channel_policy",
+        "live_interpretation",
+        "live_voice_entry"
+      ],
+      "text": "眼镜双路串扰实测：电脑外放AI在ch1低约21dB，本人在ch2只低约5dB；ch1只在本人说话时触发。",
+      "constraint": "ch2会混入本人声音，需要门控：同传在ch1有人声时不把ch2送模型；外放期间及尾音屏蔽ch2。ch1可作本人插话判断依据。",
+      "source": "analysis/speaker-debug-2026-11-16/case.json#realtimeDualAIConversation",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-19",
+      "scope": [
+        "native_assistant_agent"
+      ],
+      "text": "曾发生的眼镜唤醒恢复问题尚无单一因果结论。",
+      "constraint": "正常连接后先查事件，不盲写AI配置或重复配对。",
+      "source": "",
+      "date": "2026-11-22",
+      "supersedes": [],
+      "detail": ""
+    },
+    {
+      "id": "GT-20",
+      "scope": [
+        "mobile_live_agent_access"
+      ],
+      "text": "Android 的 PA 扩展复用默认 8766 的本机 Agent 入口，使用单次短时配对码换取独立令牌。当前支持眼镜短文字、通知档位和已回报电量。",
+      "constraint": "PA 凭据只访问 /v1/pa，通知默认只转发紧急和提醒。权限与档位独立保存，语音、显示设置、相机保持未开放，光学显示以眼镜实测为准。",
+      "source": ".agents/skills/openrayneo-api/references/api.md#android-pa-扩展",
+      "date": "2026-12-09",
+      "supersedes": [],
+      "detail": ""
+    }
+  ],
+  "graveyard": [
+    {
+      "id": "GY-01",
+      "node": "core_transform",
+      "scheme": "无状态网桥",
+      "reason": "伴侣要承担音频、ASR、记录、同步与Agent接入，纯转发不够；语义决策仍交外部Agent。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-02",
+      "node": "entry_input",
+      "scheme": "手机优先网关",
+      "reason": "改为双端各自接眼镜：Mac偏扩展与测试，手机偏日常与全天，记录走同步路径。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-03",
+      "node": "api_gateway",
+      "scheme": "单一接入节点",
+      "reason": "设备控制、本机Agent与记录同步拆开：设备／Agent用回环Bearer，手机LAN同步独立入口与凭据。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-04",
+      "node": "speaker_channel_policy",
+      "scheme": "离线先切8秒VAD再各自聚类",
+      "reason": "丢失连续上下文与全局成员关系，短段被丢、局部重叠污染整段；改连续整段分析，保留短段与真实交集。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-05",
+      "node": "speaker_channel_policy",
+      "scheme": "原音靠ASR确认流或手动arm保存",
+      "reason": "确认后原音已丢，等待窗口又错过发言；改为每轮自动保存最近完整WAV。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-06",
+      "node": "speaker_channel_policy",
+      "scheme": "绑定人物时只复制匿名参考",
+      "reason": "同一声音成了两个候选互相竞争而拒认；改为退休已绑定的匿名来源，只去完全相同的参考，不按相似度自动合并。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-07",
+      "node": "live_interpretation",
+      "scheme": "ASR→LLM翻译→TTS级联",
+      "reason": "三段延迟叠加，对话式同传不够实时；改端到端同传模型。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-08",
+      "node": "live_voice_entry",
+      "scheme": "在原生唤醒轮内接实时对话",
+      "reason": "只有16k单路混合音频，插话判断不准，且受单轮10–600秒限制；改走实时提示0x17双路。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    },
+    {
+      "id": "GY-09",
+      "node": "glasses_native_navigation",
+      "scheme": "自建高德SDK＋0x20原生导航",
+      "reason": "需用户自备“智能硬件”Key（无许可仅限测试，开源包不能内置）并重启HTTP瓦片代理，官方又只支持步行／骑行；改为通知跟随＋跳转官方App。",
+      "date": "",
+      "detail": "",
+      "imported_from": "graveyard.md",
+      "section": "废弃分支与踩坑墓志铭 (Graveyard)"
+    }
+  ],
+  "open_items": [
+    {
+      "id": "OI-01",
+      "scope": [
+        "live_provider_adapter"
+      ],
+      "question": "接入前按官方文档核实 gpt-realtime-translate、Qwen3.8-LiveTranslate、gpt-live 的接口、模型ID、区域端点与价格（目前多来自二手报道）。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": true,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-02",
+      "scope": [
+        "live_voice_conversation"
+      ],
+      "question": "gpt-live 委派后端Agent的具体接口形态，以及如何桥接到本机Agent（DSH会话身份）。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": true,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-03",
+      "scope": [
+        "live_voice_entry"
+      ],
+      "question": "在眼镜菜单里自行打开“实时提示”时，眼镜会不会向主机上报0x17消息（决定能否从眼镜一键开启实时对话）。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-04",
+      "scope": [
+        "interpretation_audio_route"
+      ],
+      "question": "Android能否同时让耳机（媒体A2DP）和内置扬声器各播一路音频（各厂商音频策略）。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-05",
+      "scope": [
+        "interpretation_audio_route"
+      ],
+      "question": "眼镜SPP双路音频上行与耳机A2DP播放在同一手机蓝牙上同时跑，是否卡顿或断流。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-06",
+      "scope": [
+        "glasses_native_navigation"
+      ],
+      "question": "官方App的rayneo.venus.app链接能否直接打开导航页；未确认前跳转只打开首页。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-07",
+      "scope": [
+        "mac_review_workspace"
+      ],
+      "question": "Mac录音资料库里真实手机副本的同步与原音按需拉取，待实机验收。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-08",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "question": "Android装新包后，默认声纹门槛0.50的识别效果实测。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-09",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "question": "实时跨句聚类把单一外放AI声音拆成多个标签（0.6→4个；0.45或质心0.5→2个），参数要不要改；11-16录音的A／B／C误分组在弱声条件下是否复现。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-10",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "question": "干净人声不足0.8秒的短句没有嵌入、显示“未知”，是否需要处理。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-11",
+      "scope": [
+        "speaker_channel_policy"
+      ],
+      "question": "缺同麦克风、同性别异人的真实样本，无法确定异人得分上限（现有负例只有公开样本3人）。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-12",
+      "scope": [
+        "audio_capture_and_summary"
+      ],
+      "question": "Android原生离线录音导入、全天后台存活与耗电，仍待端侧验收。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-13",
+      "scope": [
+        "companion_task_boundary"
+      ],
+      "question": "companion_task_boundary 三个子节点（内建能力边界、任务生命周期、结果获取）的实现程度待核对：API里未见任务类接口，节点状态暂未标注。",
+      "kind": "research",
+      "owner": "agent",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-11-22",
+      "resolved_at": ""
+    },
+    {
+      "id": "OI-14",
+      "scope": [
+        "mobile_live_agent_access"
+      ],
+      "question": "同一部 Android 手机完成 PA 和 OpenRayneo 配对后，真机检查档位推送、眼镜实际显示和电量读回。",
+      "kind": "device_test",
+      "owner": "user",
+      "blocking": false,
+      "status": "open",
+      "resolution": "",
+      "created": "2026-12-09",
+      "resolved_at": ""
+    }
+  ],
+  "legacy": [
+    {
+      "id": "LG-01",
+      "source": "ground_truth.md",
+      "section": "",
+      "text": "- [GT-03] 用户授权按已确认架构开发，可委派子代理并行；保留用户未提交工作。solid只表示决策已定，构建、接口验证与实测质量分别记录。",
+      "status": "resolved",
+      "note": "原GT-03：开发授权并入AGENTS.md；“solid只表示决策已定”由节点impl/verify字段表达",
+      "imported": "2026-11-22",
+      "resolved_at": "2026-11-22"
+    },
+    {
+      "id": "LG-02",
+      "source": "ground_truth.md",
+      "section": "",
+      "text": "- [GT-05] 原生“小雷小雷”连续交互复用本机Agent对话。录音、任务、wakeID／SID与Agent会话身份分开管理，回复核对当前轮次；显式“新建对话”轮换身份，取消只影响归属请求。\n- [GT-06] Mac每次原生capture自动保存最近一轮完整WAV（无arm、等待窗口或60秒截断）；下一完整轮成功后旧文件进废纸篓，异常轮保留上一有效latest并区分captureID。\n- [GT-07] `.arch/`是核心文档：更新现有条目，不追加逐轮报告或重复架构图；六个核心文件由主Git跟踪，`.arch/.git`影子库仅本机。其余文档范围、测试基线与单文件≲600行的拆分规则见`AGENTS.md`。",
+      "status": "resolved",
+      "note": "原GT-05/06/07拆为GT-11、GT-12、GT-13（带作用域）",
+      "imported": "2026-11-22",
+      "resolved_at": "2026-11-22"
+    },
+    {
+      "id": "LG-03",
+      "source": "ground_truth.md",
+      "section": "当前实现与未解决问题",
+      "text": "## 当前实现与未解决问题\n\n更新：2026-11-22。本节替换当前状态，不追加逐轮流水；旧版本经主Git历史回溯。\n\n| 范围 | 当前事实 |\n| --- | --- |\n| 平台职责 | 双端独立接眼镜。Mac面向本机Agent、工作流与测试；手机面向日常与全天记录。语义决策归外部Agent，伴侣保留音频、ASR、记录与内建总结。 |\n| 代码结构 | Mac按职责拆分（`ProtocolCodec`、`BLEReadinessSession`、`RFCOMMTransport`、`BridgeController`、`LocalHTTPServer`等），BLE/RFCOMM滑窗CRC重同步；Android含`BleIdentityGate`、`AppSwitcher`。虚拟麦克风为CoreAudio HAL `v0.3.0`（`Drivers/OpenRayneoAudio/`，细节见README）。 |\n| 双语 | 双端中英切换；`syncGlassesLanguage`（默认开）双向同步界面语言、眼镜系统语言与唤醒词（1＝小雷小雷，2＝Hey RayNeo）。 |\n| 记录与同步 | 全天时间线＋总结，其他入口独立记录，统一日／月日程；原音频、样本偏移与墙钟锚点保留。手机为权威源，Mac持久副本，文字／人物／总结默认补齐、原音按需；手机LAN入口8767＋sync token，设备／Agent接口仅回环。字段见[同步契约](../docs/record-sync-contract.md)。 |\n| Mac回顾 | “录音资料库”按天合并Mac与手机副本并标来源，手机记录只读、原音按需拉取；剪辑、重转写、官方云等收进“录音开发者工具”。真实手机副本拉取待实机验收。 |\n| 原生Agent | DSH 0.1.8按phone／conversation key／preset持久绑定，跨wake续历史；真实SDK隔离检查覆盖历史、冷重启、取消归属与失败不重放。 |\n| 声道与身份 | ORPCM1 mono／ORPCM2双路兼容，按GT-04归属。唤醒轮后两端各自在本机自动更新本人声纹（默认开）：无参考时一致片段≥10秒／3段／占比≥50%才建档，有参考时只收top-3≥0.50的片段，`autoSamples`最多10个FIFO，不改手动样本，导出与同步不含向量。Mac与手机声纹互不同步。 |\n| 人物修正 | 显式绑定归并来源匿名并保留历史ID；只去完全相同的重复参考。短段保留，重叠只标实际交集。 |\n| Mac分析 | 离线用连续PCM整段聚类；实时仍是8秒VAD批次。原生会话与（开发者工具开启时的）实时双麦只保留最近完整一轮WAV。 |\n| 导航 | 高德通知跟随已实现（`NavigationNotifications.kt`，0x13字符网格，驾车可用）；步行／骑行经`AppSwitcher`跳官方App原生导航。 |\n| 当前产物 | Release `v1.2.0`（2026-11-20）：Mac build 22、Android 39、DSH 0.1.8；签名、安装见[运行指南](../docs/runbook.md)。 |\n| 验证范围 | 构建／签名、存储／API／同步、CoreAudio单测、跨端协议向量与Android回归单测已完成，v1.2.0双端已实机验证。声音模型、持续吞吐、功耗与各固件行为继续按实际输入验收。 |\n| 规划中（未编码） | ①双向同传走字幕0x13：ch2对方→本人（HUD＋耳机），ch1本人→对方（外放）；OpenAI gpt-realtime-translate／Qwen3.8-LiveTranslate可切换，BYOK；ch1有声时ch2不送模型，外放期间屏蔽ch2。②实时对话走实时提示0x17双路：gpt-live前台，推理／工具／记忆委派本机Agent。③本人音频走耳机，对方译音走外放。先Mac后Android。 |\n\n**声纹（2026-11-20）**：漏认根因是旧门槛0.70高于CAM++同人得分区间（同人约0.58–0.75，异人≤0.2），双端默认门槛已改0.50（候选差距0.08）。Mac实机复测本人全认、离线未再误分组，合成多人对话他人误认0%；自动学习实机写入正常（日志subsystem `com.openrayneo.bridge`／`self-voice-learning`）。未解决：\n- 实时跨句聚类把单一外放AI声音拆成多个标签（0.6→4个；0.45或质心0.5→2个），参数未改。\n- 干净人声不足0.8秒的短句没有嵌入，显示“未知”。\n- 空档案时若唤醒轮全是他人会建错档，需“清除自动样本”或手动登记。\n- Android新默认门槛待装包实测；同麦克风、同性别异人的上限缺真实样本。\n\n跨通道串扰：外放AI在ch1低约21dB，本人在ch2只低约5dB（同传／实时对话门控依据）。全部指标在`analysis/speaker-debug-2026-11-16/case.json`（`thresholdCalibration`、`syntheticConversation`、`realtimeDualAIConversation`、`selfLearningRepro`、`autoOnlyProfileIdentification`），公开对照音频在其`samples/`。\n\n**其他已知边界**：官方账户、官方云、HTTP代理为停用分支。Android原生离线录音导入、全天后台存活与耗电仍有验收差距。曾发生的唤醒恢复无单一因果结论：正常连接后先查事件，不盲写AI配置或重复配对。",
+      "status": "resolved",
+      "note": "状态表→各节点impl/verify/refs；记录同步→GT-15；声纹结论→GT-16/17/18；停用分支→GT-14；唤醒恢复→GT-19；未解决项→OI-07~OI-12；发布与验证范围见运行指南；规划中行由live_*节点planned表达",
+      "imported": "2026-11-22",
+      "resolved_at": "2026-11-22"
+    },
+    {
+      "id": "LG-04",
+      "source": "ground_truth.md",
+      "section": "实现与证据入口",
+      "text": "## 实现与证据入口\n\n- Mac：`Sources/OpenRayneoBridge/`（协议、传输、记录、原生助手、声音分析、桌面API）、`Sources/AssistantCore/`（助手引擎）、`Drivers/OpenRayneoAudio/`（虚拟麦克风）。\n- Android：`android/app/src/main/java/com/openrayneo/android/`；外部Agent适配：`integrations/dsh-go/`；回归基线：`Tests/`与`android/app/src/test/`。\n- 合同：[核心协议](../docs/protocol.md)（消息／连接合同与逆向索引）、[运行指南](../docs/runbook.md)、[API技能](../.agents/skills/openrayneo-api/SKILL.md)。\n- `analysis/`（不入Git）保留原始逆向证据、模型实验与本机指标；旧源差分在Ubuntu `openrayneo-lab`。`assets/models/rayneo-io.*`是按官方图重建的外观模型，尺寸为估算；Android用Filament 1.75.1渲染（1.76起要求compileSdk 37）。\n- 协议／CLI的“已发送”“设备确认”“佩戴可见效果”是不同证据层次，分别核验。",
+      "status": "resolved",
+      "note": "代码与合同入口改为节点file_path/refs；文档范围见AGENTS.md；Filament约束移入运行指南",
+      "imported": "2026-11-22",
+      "resolved_at": "2026-11-22"
+    }
+  ]
+}
