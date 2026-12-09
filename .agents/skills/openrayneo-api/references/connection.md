@@ -6,7 +6,7 @@
 
 1. 打开 OpenRayneo App，在 **设备连接** 选择已配对眼镜，点击 **连接并启用 API**。
 2. 读取当前 API 地址；通过页面的复制功能取得令牌或带令牌的调用示例。令牌留在本机环境中，不回显到对话。不要假设 GUI 使用 8765。
-3. `GET /health` 检查服务及 `bleReady`、`rfcommConnected`；`GET /v1/device` 验证鉴权和读取 BLE/RFCOMM 诊断。
+3. `GET /health` 检查服务及 `dataChannelReady`（旧版 Mac Bridge 未提供该字段时按 `bleReady && rfcommConnected` 兼容判断；Linux 纯 BLE 模式下 `rfcommConnected` 如实为 `false`）；`GET /v1/device` 验证鉴权和读取 BLE/RFCOMM 诊断。
 4. 本地 API 执行期间不要同时点击 GUI 的显示/音频功能。GUI 可显示外部字幕／实时提示占用；操作前仍需核对对应会话的 SID。
 
 GUI 拥有独立的 `--headless` 子进程；断开连接或退出 GUI 会停止它。**重启连接服务** 保留系统配对，但更换令牌，端口也可能变化。重启前先停止正在进行的录音并确认文件结束。进程内字幕 SID 不跨服务重启保留；待办归属和提词稿件库持久保存，提词播放状态需查询眼镜恢复。
@@ -50,7 +50,7 @@ ASR 应通过 `.app` 和 Launch Services 启动，使蓝牙/语音权限归属�
 | 连接拒绝 / 非 JSON 响应 | 核对服务是否运行及当前地址，不假设该端口就是 Bridge |
 | `401` | 获取当前服务令牌；这不是重新配对的理由 |
 | `bleReady=false` | 查看 `/v1/device` 的 `ble` 状态、扫描和错误，核对眼镜开机、权限及手机连接占用 |
-| BLE 就绪但 `rfcommConnected=false` | 保存诊断；RFCOMM 是独立一步，需单独确认 |
+| BLE 就绪但 `rfcommConnected=false` | Mac 端保存诊断，RFCOMM 是独立一步，需单独确认；Linux 纯 BLE 模式（`transport: "ble"`）属正常状态，以 `dataChannelReady` 为准 |
 | 首次 connect 超时 | 不自动循环；检查状态。条件纠正后可再试一次；仍失败则停下并报告具体错误 |
 | 同一 App 会话中卡住 | 已停止活动后可用 **重启连接服务** 一次，重新获取地址和令牌；保留 Mac 配对 |
 | 重启服务后仍失败或 `BT_ERROR_INVALID_LINK_KEY` | 停止尝试，按项目恢复文档协调用户处理；不要声称确定是 macOS 缓存或 `pairValue` 导致 |

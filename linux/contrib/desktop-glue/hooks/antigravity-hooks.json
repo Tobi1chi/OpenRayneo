@@ -1,0 +1,11 @@
+{
+  "openrayneo-hud": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "uv run --no-project python ~/Projects/OpenRayneo/linux/contrib/desktop-glue/rayneo_notify.py --hook antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+[package]
+name = "openrayneo-linux"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Native headless Linux bridge for RayNeo iO smart glasses"
+
+[lib]
+name = "openrayneo_linux"
+path = "src/lib.rs"
+
+[[bin]]
+name = "openrayneo-linux"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+bluer = { version = "0.17", features = ["bluetoothd"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures = "0.3"
+hex = "0.4"
+libc = "0.2"
+libloading = "0.8"
+pipewire = { version = "0.10", features = ["v1_2_0"] }
+rand = "0.8"
+rtrb = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }

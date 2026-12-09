@@ -4,11 +4,11 @@
 
 所有 `/v1/` 路由都使用 Bearer token。正文是 JSON 对象；无参数 POST 可以不带正文。脚本的 `response` 是下文的接口返回对象。
 
-- `/health` 不鉴权，返回 `ok`、`bleReady`、`rfcommConnected`。
-- `GET /v1/device` 返回 `ble` 诊断及 `rfcommConnected`；`POST /v1/device/connect` 连接并返回诊断。
+- `/health` 不鉴权，返回 `ok`、`bleReady`、`rfcommConnected`，并可使用传输无关的 `dataChannelReady`（Linux 纯 BLE 模式下返回 `dataChannelReady` 与 `transport: "ble"`，`rfcommConnected` 如实为 `false`；旧版 Mac Bridge 省略 `dataChannelReady` 时按 `bleReady && rfcommConnected` 兼容判断）。
+- `GET /v1/device` 返回 `ble` 诊断及 `rfcommConnected`（Linux 另附 `dataChannelReady`、`transport`、`connectionGeneration`、`recoverySuspended`）；`POST /v1/device/connect` 连接并返回诊断。
 - `POST /v1/device/pairing/prepare` 仅供桌面新建／重配流程：BLE 应用注册后释放 LE；不创建系统配对、不连接 RFCOMM、不启动收音。普通连接使用 connect，不调用此准备步骤。
 - `GET /v1/device/synchronization` 读取当前连接代次的业务同步结果；`POST /v1/device/synchronize` 重新查询。顶层 `ready`／`partial` 与各模块的 `sent`／`read_back` 分开，断线后缓存标记 `stale`。
-- `POST /v1/device/recover-data-channel` 仅中断当前 SPP 数据通道并验证自动恢复，保留 BLE 和配对；这是诊断操作。`POST /v1/device/recovery/suspend` 暂停后台恢复，显式 connect 可重新启用。
+- `POST /v1/device/recover-data-channel` 仅中断当前数据通道并验证自动恢复，保留 BLE 和配对；这是诊断操作。`POST /v1/device/recovery/suspend` 仅暂停后台恢复、不释放既有连接，显式 connect 可重新启用；Linux 另提供 `POST /v1/device/handoff` 先停止活动音频会话、暂停恢复并主动断开 BLE 链路，用于切换到 Mac 等其他主机。
 - `202` 通常只确认请求已写出或异步任务已启动；字幕启动即使返回 `200`，也要检查 `accepted` 判断是否成功。原生录音、文件传输、OTA 应继续查询各自状态，不能把已发送当作已完成。
 - `GET /v1/display/events` 是最近 64 条相关回执及丢弃音频计数，可能含私人文字，不是全局活动会话查询。
 - 常见失败：`400` 参数错误，`401` 令牌错误，`403` 权限或所有权限制，`409` 会话冲突，`413` 数据过大，`503`/`504` 连接或传输失败。
@@ -287,7 +287,7 @@ App 的“设备与 API”页面提供内置驱动安装包，安装由系统请
 
 旧的显式 `{"deviceUID":"已安装的回环设备 uid","channel":1}` 请求保留为单路兼容模式，channel 可选 1 或 2；它不会同时启动内置两路。
 
-ASR、录音和转送共享一个独占会话，任一 stop 均会结束该会话。仅在用户要求时启动，先结束自己拥有的显示/音频会话，记录模式和 SID。用 `POST /v1/virtual-mic/stop` 结束自己启动的转送；检查顶层 `running:false`、两路引擎 `running:false`、`error:null`，重复 stop 安全。转送与 `/v1/prompts/text` 共用实时提示页，可持续更新完整回答；短暂无音频或输出重配会保留页面，状态 `audioState` 为 `waiting`/`recovering`；`POST /v1/virtual-mic/recover` 在同一 SID 内重试输出并重置解码器；独立字幕、提词器与 ASR/录音仍互斥。声道归属取决于会话格式和decoder输出，单声道来源不能仅靠复制成双路就获得两种身份。
+ASR、录音和转送共享一个独占会话，任一 stop 均会结束该会话。仅在用户要求时启动，先结束自己拥有的显示/音频会话，记录模式和 SID。用 `POST /v1/virtual-mic/stop` 结束自己启动的转送；检查顶层 `running:false`、两路引擎 `running:false`、`error:null`，重复 stop 安全。Linux 端 `POST /v1/virtual-mic/start`、`/v1/prompts/start` 及对应 `/stop` 另支持显式传入 `sid`：按 `sid` 停止可校验会话所有权并拒绝过期或不匹配的 `sid`（返回 `409`），省略 `sid` 时保留原有幂等停止行为。转送与 `/v1/prompts/text` 共用实时提示页，可持续更新完整回答；短暂无音频或输出重配会保留页面，状态 `audioState` 为 `waiting`/`recovering`；`POST /v1/virtual-mic/recover` 在同一 SID 内重试输出并重置解码器；独立字幕、提词器与 ASR/录音仍互斥。声道归属取决于会话格式和decoder输出，单声道来源不能仅靠复制成双路就获得两种身份。
 
 ## 全天智记诊断（仅按要求使用）
 
@@ -317,3 +317,16 @@ ASR、录音和转送共享一个独占会话，任一 stop 均会结束该会�
 保存独立于ASR确认游标，不发额外眼镜命令、不改变唤醒或回复。异常／写入失败给出该轮incomplete及原因，上一完整latest保留；比较前核对目标captureID和时间，使用对应文件。App重开后仍可读取保存的latest。原始`native/audio`继续作为单消费者确认流使用，已从流清掉的历史声音应从latest文件取得；未落盘的旧轮次无法补回。
 
 录音控制 type2 的 rc1/2 和 ASR type5 来自官方 SDK 实现；新接入仍需当前固件真机音频验证。Mac 默认收到唤醒只打开窗口，自动接听必须由用户在 AI 页启用。Beta 不代理雷鸟官方网络请求。`POST /v1/assistant/native/reply` 接受当前 `wakeID`、非空 `text`、可选 `query`，以固定 workflow/chat/chat 载荷写入原生助手页并发送完成通知；如仍在本轮收音，会先停止收音。此通道及其下一轮衔接仍待当前设备实时验收。
+
+## Linux 纯 BLE 接口子集（`openrayneo-linux`）
+
+Linux 原生无头桥接（`linux/`）走纯 BLE GATT 与 PipeWire 用户态虚拟麦克风，当前实现以下接口子集（未列出的 macOS 专用接口返回 `404`）：
+
+| 类别 | Linux 当前支持路径 | 说明 |
+| --- | --- | --- |
+| 健康与连接 | `GET /health`、`GET /v1/device`、`POST /v1/device/connect`、`POST /v1/device/pairing/prepare`、`POST /v1/device/recover-data-channel`、`POST /v1/device/recovery/suspend`、`POST /v1/device/handoff` | `/health` 返回 `dataChannelReady` 与 `transport: "ble"`，`rfcommConnected` 如实为 `false`；`handoff` 停止活动会话、暂停自动恢复并断开 BLE |
+| 通知 | `POST /v1/notifications` | `0x15` HUD 通知，任意已连接状态下可用 |
+| 虚拟麦克风（`0x17`） | `GET /v1/virtual-mic`、`GET /v1/virtual-mic/devices`、`POST /v1/virtual-mic/start`、`POST /v1/virtual-mic/stop`、`POST /v1/prompts/start`（需 `microphone_enabled:true`）、`POST /v1/prompts/stop` | 暴露 PipeWire `openrayneo.channel1` / `openrayneo.channel2`；`start`/`stop` 支持可选 `sid` 校验（过期 `sid` 返回 `409`） |
+| 原生助手唤醒（`0x0d`） | `GET /v1/assistant/native`、`POST /v1/assistant/native/start`、`POST /v1/assistant/native/stop` | 表冠事件与单声道 PipeWire 转送；`/audio`、`/asr`、`/reply` 暂未在 Linux 实现 |
+
+Linux 当前暂不实现字幕／提词器／实时提示文本（`/v1/captions/*`、`/v1/prompts/text`、`/v1/teleprompter*`）、待办与天气、本机 WAV 录音与 ASR、全天智记、`/v1/agent/events` 及手机记录同步接口。
