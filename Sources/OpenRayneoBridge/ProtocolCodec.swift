@@ -18,6 +18,14 @@ struct RemoteMessage {
     let messageType: UInt64?
     let json: [String: Any]?
     let audioData: Data?
+
+    var notificationUID: String? {
+        if let id = json?["notificationUID"] as? String { return id.isEmpty ? nil : id }
+        if let id = json?["notificationUID"] as? NSNumber, CFGetTypeID(id) != CFBooleanGetTypeID() {
+            return id.stringValue
+        }
+        return nil
+    }
 }
 
 enum ProtocolCodec {
@@ -62,12 +70,8 @@ enum ProtocolCodec {
         return try frame(protocolID: 0x14, sequence: sequence, protobuf: protobuf)
     }
 
-    static func notificationFrame(sequence: UInt16, body: [String: Any]) throws -> Data {
-        var protobuf = field(1, varint: 1)
-        protobuf.append(field(2, varint: 2))
-        protobuf.append(field(3, bytes: try jsonData(body)))
-        protobuf.append(field(4, bytes: Data()))
-        return try frame(protocolID: 0x15, sequence: sequence, protobuf: protobuf)
+    static func notificationFrame(sequence: UInt16, type: UInt64 = 2, body: [String: Any]) throws -> Data {
+        try displayFrame(protocolID: 0x15, sequence: sequence, type: type, body: body)
     }
 
     static func displayFrame(protocolID: UInt8, sequence: UInt16, type: UInt64, body: [String: Any]) throws -> Data {

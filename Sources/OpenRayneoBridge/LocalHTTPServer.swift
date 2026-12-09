@@ -210,8 +210,13 @@ final class LocalHTTPServer {
                 guard let title = object["title"] as? String, let body = object["body"] as? String else {
                     throw BridgeError(status: 400, message: "title and body are required")
                 }
-                try controller.postNotification(title: title, body: body, source: object)
-                return (202, ["ok": true, "sent": "notification"])
+                return (202, try controller.postNotification(title: title, body: body, source: object))
+            case ("PATCH", "/v1/notifications/settings"):
+                guard let enabled = object["notification"] as? NSNumber, CFGetTypeID(enabled) == CFBooleanGetTypeID() else {
+                    throw BridgeError(status: 400, message: "notification must be a boolean")
+                }
+                try controller.setNotificationsEnabled(enabled.boolValue)
+                return (202, ["ok": true, "sent": "notification_enabled", "requestedEnabled": enabled.boolValue])
             case ("POST", "/v1/teleprompter"):
                 guard let text = object["text"] as? String else {
                     throw BridgeError(status: 400, message: "text is required")

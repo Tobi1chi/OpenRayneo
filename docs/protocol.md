@@ -323,6 +323,8 @@ Dashboard `data` 内容与布局分开：`dashboard_update` 只序列化 `{simpl
 仅同步所选来源今天/明天；眼镜列表缺项不得删除系统事件。重复事件编辑/删除范围和全天排他结束日由 EventKit 路径处理。
 
 通知 `0x15`：type2内容、3状态、4回复 `{cmd,notificationUID}`、0x11全量设置。
+Mac 手动通知的 type2 使用 protobuf 字段 1（版本 1）、2（类型 2）、3（JSON）。默认 UID 为毫秒时间戳对 2147483647 取模后的十进制字符串，默认来源分类为 14（其他）。timestamp 沿用官方实际转发包的 Unix 毫秒字符串；Strix OS 1.0.6.14 会将官方模拟通知中的本地 ISO 时间记为延迟统计格式错误。
+眼镜的普通通知总开关关闭时，1.0.6.14 仍可解析 type2，再跳过显示。Mac 通知页的开启／关闭按钮用 type 0x12 合并单字段 `{"notification":true}` 或 `false`，保留来电、去重、免打扰与应用过滤设置。连接和发送通知均保留用户选定的开关状态。
 MAP 请求 type0x16 `{requestId,enabled:bool}`，type0x17 回 `{requestId,state,code?}`；state1已连/0断开。
 只用匹配 requestId 完成本轮申请；false 是关闭请求，不是只读查询；普通通知设置不包含 MAP 权限。
 未恢复任意短信正文/手机号发送合同，Mac 镜像也不提供 Android MAP/RemoteInput 能力。

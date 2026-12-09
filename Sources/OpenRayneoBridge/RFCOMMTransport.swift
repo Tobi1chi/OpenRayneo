@@ -129,6 +129,7 @@ final class RFCOMMTransport: NSObject {
     private var receiveBuffer = Data()
     private var remoteMessages: [RemoteMessage] = []
     private var recentDisplayMessages: [[String: Any]] = []
+    private var recentNotificationEvents: [[String: Any]] = []
     private var droppedDisplayAudioPackets = 0
     private var audioHandler: ((RemoteMessage) -> Void)?
     private var displayControlHandler: ((RemoteMessage) -> Void)?
@@ -246,7 +247,7 @@ final class RFCOMMTransport: NSObject {
             guard let self else { return }
             guard self.bleReadiness.isReady || (message.protocolID == 0x10 && message.protobuf.first == 0x1e) else { return }
             self.receiveCondition.lock()
-            self.dispatch(message)
+            self.dispatch(message, link: "BLE")
             self.receiveCondition.broadcast()
             self.receiveCondition.unlock()
         }
@@ -310,8 +311,11 @@ final class RFCOMMTransport: NSObject {
         let receipts: [String: Any] = ["sent": acknowledgementsSent, "received": acknowledgementsReceived,
                                       "error": acknowledgementError as Any? ?? NSNull()]
         acknowledgementLock.unlock()
+        receiveCondition.lock()
+        let notificationEvents = recentNotificationEvents
+        receiveCondition.unlock()
         return ["ble": bleReadiness.diagnostics, "rfcommConnected": isConnected, "transportAcknowledgements": receipts,
-                "appVisibility": appVisibilityStatus, "dataLink": linkDiagnostics]
+                "appVisibility": appVisibilityStatus, "dataLink": linkDiagnostics, "recentNotificationEvents": notificationEvents]
     }
 
     var appVisibilityStatus: [String: Any] {
@@ -735,7 +739,18 @@ final class RFCOMMTransport: NSObject {
         }
     }
 
-    private func dispatch(_ message: RemoteMessage) {
+    private func dispatch(_ message: RemoteMessage, link: String) {
+        if message.protocolID == 0x15 {
+            var event: [String: Any] = ["type": message.messageType as Any? ?? NSNull(), "link": link,
+                "sequence": Int(message.sequence), "receivedAt": message.receivedAt.timeIntervalSince1970,
+                "epoch": receiveEpoch, "bytes": message.protobuf.count, "hasUID": message.notificationUID != nil]
+            if message.messageType == 3 || message.messageType == 0x17 {
+                event["state"] = message.json?["state"] as? Int
+                event["code"] = message.json?["code"] as? Int
+            }
+            recentNotificationEvents.append(event)
+            if recentNotificationEvents.count > 32 { recentNotificationEvents.removeFirst() }
+        }
         if message.protocolID == 0x10, message.protobuf.first == 0x1e {
             _ = requestRecovery(reason: "peer_spp_connect")
             return
@@ -848,7 +863,7 @@ final class RFCOMMTransport: NSObject {
             if let message = ProtocolCodec.decodeRemoteFrame(frame) {
                 receiveBuffer = receiveBuffer.subdata(in: frameLength..<receiveBuffer.count)
                 if frame[6] & 1 != 0 { acknowledge(protocolID: message.protocolID, sequence: message.sequence) }
-                dispatch(message)
+                dispatch(message, link: "RFCOMM")
             } else {
                 corruptFrameHandler?(frame)
                 receiveBuffer = Data(receiveBuffer.dropFirst(1))

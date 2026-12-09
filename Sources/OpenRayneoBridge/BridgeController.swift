@@ -21,12 +21,14 @@ final class BridgeController {
     let nativeAssistant: NativeAssistantController
     private let operationLock: NSRecursiveLock
     private var nextSequence: UInt16 = 0
+    private var lastNotificationMilliseconds: Int64 = 0
     private var recordingForeground: Bool?
     private var recordingVisibilityGeneration: Int?
     private var recordingVisibilityError: String?
     private let visibilityStateLock = NSLock()
     private var recordingVisibilitySnapshot: [String: Any] = [:]
     private var activeDocumentID: String?
+    private var teleprompterSessionGeneration: Int?
     private var lastDocumentID: String?
     private var activeDocumentText = ""
     private var activeTeleprompterSettings: [String: Any] = [:]
@@ -156,17 +158,22 @@ final class BridgeController {
         cacheFollowPosition()
         let smart = activeTeleprompterSettings["scroll"] as? Int == 1
         var result = smart ? teleprompterFollow.status : [:]
-        result["running"] = activeDocumentID != nil
-        result["previewing"] = pendingDocumentID != nil && activeDocumentID == nil
+        let current = teleprompterSessionGeneration == transport.currentConnectionGeneration && transport.isConnected
+        result["running"] = current && activeDocumentID != nil
+        result["previewing"] = current && pendingDocumentID != nil && activeDocumentID == nil
         result["did"] = activeDocumentID ?? lastDocumentID as Any? ?? NSNull()
-        result["paused"] = teleprompterPaused
+        result["paused"] = current && teleprompterPaused
         result["pageOffset"] = teleprompterPageOffset
         result["highLightOffset"] = teleprompterHighlightOffset
         result["totalBytes"] = activeDocumentText.utf8.count
         result["offsetUnit"] = "utf8_bytes"
         result["scroll"] = activeTeleprompterSettings["scroll"] as? Int ?? 2
         result["settings"] = activeTeleprompterSettings
-        result["state"] = activeDocumentID != nil ? (teleprompterPaused ? 2 : 1) : (pendingDocumentID == nil ? 3 : 4)
+        if !current && (activeDocumentID != nil || pendingDocumentID != nil) {
+            result["state"] = NSNull()
+        } else {
+            result["state"] = activeDocumentID != nil ? (teleprompterPaused ? 2 : 1) : (pendingDocumentID == nil ? 3 : 4)
+        }
         result["controlEvents"] = transport.displayEvents.filter { $0["protocol"] as? Int == 0x14 }
         if let teleprompterError { result["error"] = teleprompterError }
         return result
@@ -268,9 +275,11 @@ final class BridgeController {
             try sendTeleprompter(type: 2, action: 2, body: ["action": 2, "did": did, "code": 5])
             throw BridgeError(status: 404, message: "眼镜选择的稿件未保存在这台 Mac")
         }
-        if activeDocumentID == did || pendingDocumentID == did { return }
+        if teleprompterSessionGeneration == transport.currentConnectionGeneration,
+           activeDocumentID == did || pendingDocumentID == did { return }
         teleprompterFollow.stop()
         activeDocumentID = nil; pendingDocumentID = did; lastDocumentID = did
+        teleprompterSessionGeneration = transport.currentConnectionGeneration
         activeDocumentText = document.text; activeTeleprompterSettings = document.settings.wireBody
         teleprompterPageOffset = 0; teleprompterHighlightOffset = 0; teleprompterPaused = false; teleprompterError = nil
         var response = document.settings.wireBody
@@ -303,6 +312,7 @@ final class BridgeController {
                 "pageOffset": teleprompterPageOffset, "highLightOffset": teleprompterHighlightOffset]) { _, new in new }
             try sendTeleprompter(type: 3, action: 2, body: response)
             activeDocumentID = did; pendingDocumentID = nil; teleprompterPaused = false; teleprompterError = nil
+            teleprompterSessionGeneration = transport.currentConnectionGeneration
         } catch {
             teleprompterFollow.stop()
             try? sendTeleprompter(type: 3, action: 2, body: ["action": 2, "did": did, "code": 2])
@@ -354,31 +364,73 @@ final class BridgeController {
             }),
             .init(name: "settings", confirmation: "read_back", read: { [self] in
                 try settings.route(method: "GET", path: "/v1/glasses/settings", body: [:])?.1 ?? [:]
-            }),
-            .init(name: "teleprompter", confirmation: "read_back", read: { [self] in
-                let state = try synchronizeTeleprompterState()
-                return state.filter { ["did", "state", "paused", "pageOffset", "highLightOffset", "totalBytes", "error"].contains($0.key) }
             })
-        ]
+        ] + teleprompterRecoverySteps()
     }
 
-    func postNotification(title: String, body: String, source: [String: Any] = [:]) throws {
+    private func teleprompterRecoverySteps() -> [DeviceStateSynchronization.Step] {
+        operationLock.lock(); defer { operationLock.unlock() }
+        guard needsTeleprompterRecovery else { return [] }
+        return [.init(name: "teleprompter", confirmation: "read_back", read: { [self] in
+            operationLock.lock(); defer { operationLock.unlock() }
+            // A manual restore, stop or new playback can finish while the earlier steps run.
+            let state = needsTeleprompterRecovery ? try synchronizeTeleprompterState() : teleprompterStatus
+            return state.filter { ["did", "state", "paused", "pageOffset", "highLightOffset", "totalBytes", "error"].contains($0.key) }
+        })]
+    }
+
+    private var needsTeleprompterRecovery: Bool {
+        (activeDocumentID != nil || pendingDocumentID != nil) && teleprompterSessionGeneration != transport.currentConnectionGeneration
+    }
+
+    func setNotificationsEnabled(_ enabled: Bool) throws {
         operationLock.lock()
         defer { operationLock.unlock() }
-        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        let frame = try ProtocolCodec.notificationFrame(sequence: takeSequence(), type: 0x12, body: ["notification": enabled])
+        try transport.send(frame)
+    }
+
+    func postNotification(title: String, body: String, source: [String: Any] = [:]) throws -> [String: Any] {
+        let (uid, sentAt) = try writeNotification(title: title, body: body, source: source)
+        var result: [String: Any] = ["ok": true, "sent": "notification", "notificationUID": uid]
+        if source["waitForState"] as? Bool == true {
+            let reply = transport.waitForMessage(timeout: 1) {
+                $0.protocolID == 0x15 && $0.messageType == 3 && $0.receivedAt >= sentAt
+                    && $0.notificationUID == uid && $0.json?["state"] is Int
+            }
+            result["glassesState"] = reply?.json?["state"] ?? NSNull()
+        }
+        return result
+    }
+
+    private func writeNotification(title: String, body: String, source: [String: Any]) throws -> (String, Date) {
+        operationLock.lock()
+        defer { operationLock.unlock() }
+        let now = Date()
+        let milliseconds = Int64(now.timeIntervalSince1970 * 1000)
+        // RayNeo build 511 uses epoch milliseconds modulo Int32.max for generated IDs.
+        let uid: String
+        if let supplied = source["notificationUID"] as? String {
+            uid = supplied
+        } else {
+            lastNotificationMilliseconds = max(milliseconds, lastNotificationMilliseconds + 1)
+            uid = String(lastNotificationMilliseconds % Int64(Int32.max))
+        }
         let payload: [String: Any] = [
-            "notificationUID": source["notificationUID"] as? String ?? String(timestamp),
+            "notificationUID": uid,
             "appId": source["appId"] as? String ?? "com.openrayneo.bridge",
             "appName": source["appName"] as? String ?? "OpenRayneo Bridge",
             "title": title,
             "subtitle": source["subtitle"] as? String as Any? ?? NSNull(),
             "content": body,
-            "timestamp": source["timestamp"] as? String ?? String(timestamp),
-            "category": source["category"] as? Int ?? 0,
+            "timestamp": source["timestamp"] as? String ?? String(milliseconds),
+            "category": source["category"] as? Int ?? 14, // NotificationAppCategory.other
             "reply": false,
             "type": 1
         ]
-        try sendNotification(payload)
+        let frame = try ProtocolCodec.notificationFrame(sequence: takeSequence(), body: payload)
+        try transport.send(frame)
+        return (uid, now)
     }
 
     func startTeleprompter(title: String, text: String, speed: Int, documentID requestedID: String? = nil, options: [String: Any] = [:]) throws -> String {
@@ -474,6 +526,7 @@ final class BridgeController {
         try waitForTeleprompterAcceptance(type: 3, documentID: documentID, since: playRequested, timeout: 15)
 
         activeDocumentID = documentID
+        teleprompterSessionGeneration = transport.currentConnectionGeneration
         pendingDocumentID = nil
         lastDocumentID = documentID
         activeDocumentText = text
@@ -594,6 +647,7 @@ final class BridgeController {
         teleprompterFollow.stop()
         lastDocumentID = did; activeDocumentText = document.text; activeTeleprompterSettings = restoredSettings
         activeDocumentID = state == 4 ? nil : did; pendingDocumentID = state == 4 ? did : nil
+        teleprompterSessionGeneration = transport.currentConnectionGeneration
         teleprompterPaused = state == 2; teleprompterError = nil
         if state != 4, restoredSettings["scroll"] as? Int == 1 {
             do {
@@ -603,11 +657,6 @@ final class BridgeController {
             } catch { teleprompterError = (error as? BridgeError)?.message ?? error.localizedDescription }
         }
         return teleprompterStatus
-    }
-
-    private func sendNotification(_ body: [String: Any]) throws {
-        let frame = try ProtocolCodec.notificationFrame(sequence: takeSequence(), body: body)
-        try transport.send(frame)
     }
 
     private func sendTeleprompter(type: UInt64, action: UInt64, body: [String: Any]) throws {

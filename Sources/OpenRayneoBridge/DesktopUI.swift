@@ -533,6 +533,12 @@ private struct DesktopControlView: View {
     private var notificationPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(L("发送一条通知", "Send a Notification"))
+            Text(L("眼镜的普通通知开关同时控制手动通知和镜像通知。", "The glasses notification setting applies to both manual and mirrored notifications."))
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button(L("开启眼镜普通通知", "Enable Glasses Notifications")) { bridge.setNotificationsEnabled(true) }
+                Button(L("关闭眼镜普通通知", "Disable Glasses Notifications")) { bridge.setNotificationsEnabled(false) }
+            }.disabled(unavailable || bridge.selectedAddress.isEmpty)
             TextField(L("通知标题", "Notification Title"), text: $notificationTitle).textFieldStyle(.roundedBorder)
             editor($notificationBody, height: 150)
             Button(L("发送通知", "Send Notification"), systemImage: "bell.badge") { bridge.notify(title: notificationTitle, body: notificationBody) }

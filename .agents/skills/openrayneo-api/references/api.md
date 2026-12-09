@@ -88,10 +88,11 @@ JSON
 
 | 方法与路径 | 正文 / 含义 |
 | --- | --- |
-| `POST /v1/notifications` | `{"title":"提示","body":"下一步操作"}`，二者均为字符串；可选 `notificationUID/appId/appName/subtitle/timestamp`（字符串）、`category`（整数）；`reply` 固定 false，没有任意应用图标字段 |
+| `POST /v1/notifications` | `{"title":"提示","body":"下一步操作"}`，二者均为字符串。可选 `notificationUID/appId/appName/subtitle/timestamp`（字符串）、`category`（整数）。Mac 可传 `waitForState:true`，最多等 1 秒，返回本次 UID 对应的 `glassesState`：0 空闲、1 显示中或显示间隔、2 未佩戴、3 勿扰、4 应用冲突，null 表示未收到匹配状态。省略时写入即返回。 |
+| `PATCH /v1/notifications/settings`（Mac） | `{"notification":true}` 开启眼镜的普通通知，false 关闭。仅修改这一个开关，返回的 `requestedEnabled` 是本次请求值。 |
 | `POST /v1/teleprompter` | `{"title":"演讲稿","text":"非空稿件","speed":120}`；可传 `did`、`settings`；标题默认 OpenRayneo，速度默认 120 |
 | `GET /v1/teleprompter` | 本地播放／预览／跟读状态，包含 UTF-8 阅读位置、settings 和最近 controlEvents；不是整份持久稿件库查询 |
-| `POST /v1/teleprompter/check-state` | 查询眼镜并恢复本地播放状态；非空正文校验值须与本地稿件一致。不会启动新显示或重新传稿 |
+| `POST /v1/teleprompter/check-state` | 主动查询眼镜并恢复播放状态，非空正文校验值须与本地稿件一致。Mac 普通连接跳过此查询；同一 Bridge 进程在播放或预览期间断线后会自动回读。冷启动时可在提词器面板点「从眼镜恢复播放状态」。 |
 | `POST /v1/teleprompter/settings` | 当前稿件配置：`countdown/scroll/speed/gear/depth/size/width/leading`；`scroll:1` 为本地智能跟读，2 为自动滚动 |
 | `POST /v1/teleprompter/progress` | `{"pageOffset":0,"highLightOffset":0}`，偏移按 UTF-8 字节 |
 | `POST /v1/teleprompter/library` | `items` 数组及可选 `type/total`，同步稿件列表；不会创建 Mac 本地稿件文件 |

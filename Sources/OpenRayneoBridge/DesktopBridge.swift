@@ -267,7 +267,7 @@ final class DesktopBridge: ObservableObject {
             self.pairingActive = false
             self.notice = "配对完成，正在连接并启用 API…"
             try await self.ensureConnected()
-            try await self.restoreDeviceSessionIfNeeded()
+            await self.refreshNativeRecordingAfterConnect()
             self.notice = "配对、连接已完成，本机 API 已就绪。"
         }
     }
@@ -291,7 +291,7 @@ final class DesktopBridge: ObservableObject {
         }
         perform("正在连接眼镜…") {
             try await self.ensureConnected()
-            try await self.restoreDeviceSessionIfNeeded()
+            await self.refreshNativeRecordingAfterConnect()
         }
     }
 
@@ -342,7 +342,7 @@ final class DesktopBridge: ObservableObject {
             guard await shutdown() else { return }
             perform("正在重新启动连接服务…") {
                 try await self.ensureConnected()
-                try await self.restoreDeviceSessionIfNeeded()
+                await self.refreshNativeRecordingAfterConnect()
                 self.notice = "连接服务已重启，API 已就绪。请使用当前显示的地址与令牌。"
             }
         }
@@ -482,11 +482,28 @@ final class DesktopBridge: ObservableObject {
         }
     }
 
+    func setNotificationsEnabled(_ enabled: Bool) {
+        perform(L("正在设置眼镜通知…", "Updating glasses notifications…")) {
+            try await self.ensureConnected()
+            _ = try await self.request("/v1/notifications/settings", method: "PATCH", body: ["notification": enabled])
+            self.notice = enabled
+                ? L("已向眼镜发送开启普通通知的指令。", "Sent the command to enable notifications on the glasses.")
+                : L("已向眼镜发送关闭普通通知的指令。", "Sent the command to disable notifications on the glasses.")
+        }
+    }
+
     func notify(title: String, body: String) {
         perform("正在发送通知…") {
             try await self.ensureConnected()
-            _ = try await self.request("/v1/notifications", body: ["title": title, "body": body])
-            self.notice = "通知已发送。"
+            let response = try await self.request("/v1/notifications", body: ["title": title, "body": body, "waitForState": true])
+            switch response["glassesState"] as? Int {
+            case 0: self.notice = L("通知已写入，眼镜报告通知通道空闲。", "Notification sent. The glasses report an idle notification channel.")
+            case 1: self.notice = L("通知已写入，眼镜正在显示通知或处于显示间隔。", "Notification sent. The glasses are showing a notification or waiting between notifications.")
+            case 2: self.notice = L("眼镜报告未佩戴。请戴好眼镜后再试。", "The glasses report they are not being worn. Put them on and try again.")
+            case 3: self.notice = L("眼镜处于勿扰模式。", "The glasses are in Do Not Disturb mode.")
+            case 4: self.notice = L("眼镜报告当前应用与通知显示冲突。", "The active glasses app conflicts with notification display.")
+            default: self.notice = L("通知已写入蓝牙通道，请在眼镜上确认显示。", "Notification sent over Bluetooth. Check the glasses for delivery.")
+            }
         }
     }
 
@@ -907,22 +924,11 @@ final class DesktopBridge: ObservableObject {
         try await Task.sleep(nanoseconds: 500_000_000)
     }
 
-    private func restoreDeviceSessionIfNeeded() async throws {
+    private func refreshNativeRecordingAfterConnect() async {
         guard activeSession == nil else { return }
         await nativeRecording.refresh()
         if nativeRecording.active {
             notice = "眼镜正在原生录音，已恢复录音状态。"
-            return
-        }
-        let restored = try await request("/v1/teleprompter/check-state", body: [:], timeout: 12)
-        teleprompterLibrary.ingestPlayback(restored)
-        if restored["running"] as? Bool == true {
-            activeSession = .teleprompter
-            notice = "已恢复眼镜上的提词会话与阅读位置。"
-            return
-        }
-        if restored["previewing"] as? Bool == true {
-            notice = "眼镜正在预览稿件，已恢复稿件状态。"
             return
         }
         notice = "眼镜已连接，Agent API 已就绪。收音与显示按需开启。"
@@ -1152,7 +1158,9 @@ final class DesktopBridge: ObservableObject {
                         }
                     } else if activeSession == .teleprompter {
                         activeSession = nil
-                        notice = "提词播放已结束，阅读位置已保存在本机。"
+                        notice = state["state"] is NSNull
+                            ? "连接已变化，提词状态等待读回。"
+                            : "提词播放已结束，阅读位置已保存在本机。"
                     }
                 }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
