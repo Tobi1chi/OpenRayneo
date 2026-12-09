@@ -98,12 +98,22 @@ internal class BridgeService : Service() {
         deviceSettings = GlassesDeviceSettings(requests, ::notifyUI)
         content = CompanionContent(this, requests, { connection.resolvedClassicAddress?.takeIf { state.link.phase == LinkPhase.FULL } }, ::notifyUI)
         teleprompter = TeleprompterLibrary(this, requests, ::notifyUI)
+        val paExtension = PaExtension(
+            main,
+            settings,
+            ::notifyUI,
+            connected = { ready && !state.disconnecting },
+            batteryPercent = { deviceSettings.state.status.deviceInt("battery")?.takeIf { it in 0..100 } },
+            notifyGlasses = connection::sendNotification,
+            onPaired = { main.post(::refreshPaBattery) },
+        )
         agentServer = LocalAgentServer(main, settings, ::notifyUI, {
             JSONObject().put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
                 .put("phoneId", nativeIdentity().getString("phoneId")).put("link", state.link.phase.name).put("display", state.displayDescription).put("conversationRunning", conversations.state.running)
         }, {
             org.json.JSONArray(conversations.repository.records.map { it.json().apply { remove("speakerSamples") } })
-        }, { name, args, allowed, completion -> requests.withPermission(allowed) { executeTool(name, args, completion) } }, { agent.harness }, ::recordAPI)
+        }, { name, args, allowed, completion -> requests.withPermission(allowed) { executeTool(name, args, completion) } },
+            { agent.harness }, ::recordAPI, paExtension)
         requests.observe = { protocol, type, body ->
             when (protocol) { 15 -> deviceSettings.observe(type, body); 22 -> content.observe(type, body) }
         }
@@ -191,7 +201,10 @@ internal class BridgeService : Service() {
                     conversations.stop(); voiceTransport.disconnected(); voiceAudio.stop()
                     requests.disconnected(); deviceSettings.disconnected(); content.disconnected(); teleprompter.disconnected()
                 }
-                if (previous.link.phase != LinkPhase.FULL && state.link.phase == LinkPhase.FULL) content.connected()
+                if (previous.link.phase != LinkPhase.FULL && state.link.phase == LinkPhase.FULL) {
+                    content.connected()
+                    if (agentServer.paExtension.isPaired) refreshPaBattery()
+                }
                 if (previous.session != null && state.session == null && previous.session.mode == PageMode.PROMPT && conversations.state.running && conversations.state.source == ConversationSource.REALTIME && conversationOwnsDisplay &&
                     (state.ownership != DisplayOwnership.APP || state.intent == DisplayIntent.Idle || state.intent == DisplayIntent.Navigation || state.error != null)) {
                     conversationOwnsDisplay = false; conversations.stop()
@@ -286,6 +299,11 @@ internal class BridgeService : Service() {
             agentServer.start()
             startForegroundService(Intent(this, BridgeService::class.java))
         } else agentServer.stop()
+    }
+    private fun refreshPaBattery() {
+        if (state.link.phase == LinkPhase.FULL && !state.disconnecting && !deviceSettings.state.busy) {
+            deviceSettings.refresh()
+        }
     }
     fun startTeleprompter(title: String, text: String, speed: Int, documentId: String? = null, completion: (Result<JSONObject>) -> Unit) {
         check(state.link.phase == LinkPhase.FULL && !state.disconnecting) { "请先完整连接眼镜" }

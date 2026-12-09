@@ -23,7 +23,8 @@ internal class LocalAgentServer(private val main: Handler, private val settings:
     private val status: () -> JSONObject, private val records: () -> JSONArray,
     private val execute: (String, JSONObject, () -> Boolean, (Result<JSONObject>) -> Unit) -> Unit,
     private val harness: () -> DshRelay,
-    private val recordAPI: (String, String, JSONObject) -> JSONObject?) {
+    private val recordAPI: (String, String, JSONObject) -> JSONObject?,
+    val paExtension: PaExtension) {
     private data class Task(val id: String = UUID.randomUUID().toString(), val createdAt: Long = System.currentTimeMillis(),
         @Volatile var cancelled: Boolean = false, var state: String = "running", var result: JSONObject? = null, var error: String? = null)
     private val tasks = linkedMapOf<String, Task>() // Main-thread owned.
@@ -58,6 +59,7 @@ internal class LocalAgentServer(private val main: Handler, private val settings:
         socket?.close(); socket = null; token = ""
         clients.forEach { it.close() }; clients.clear()
         tasks.values.forEach { it.cancelled = true }; tasks.clear()
+        paExtension.closePairing()
         state = AgentServerState(); changed()
     }
     fun rotate() { stop(); val config = settings.read(); config.remove("localAgentToken"); settings.save(config); start() }
@@ -75,14 +77,37 @@ internal class LocalAgentServer(private val main: Handler, private val settings:
             val headers = mutableMapOf<String, String>(); var headerBytes = 0
             while (true) { val value = line(); headerBytes += value.length; require(headerBytes <= 16384); if (value.isEmpty()) break
                 require(value.contains(':')); headers[value.substringBefore(':').lowercase()] = value.substringAfter(':').trim() }
-            if (token.isEmpty() || headers["authorization"] != "Bearer $token") { code = 401; JSONObject().put("error", "Bearer令牌无效") }
-            else if (headers.containsKey("origin")) { code = 403; JSONObject().put("error", "不接受网页跨域调用") }
-            else {
+            fun readBody(limit: Int): JSONObject {
                 require(!headers.containsKey("transfer-encoding")) { "请使用Content-Length" }
-                val length = headers["content-length"]?.toInt() ?: 0; require(length in 0..262144)
+                val length = headers["content-length"]?.toInt() ?: 0; require(length in 0..limit)
                 val bytes = input.readNBytes(length); require(bytes.size == length)
-                val body = if (bytes.isEmpty()) JSONObject() else JSONObject(bytes.toString(Charsets.UTF_8))
-                val authorized = headers["authorization"]
+                return if (bytes.isEmpty()) JSONObject() else JSONObject(bytes.toString(Charsets.UTF_8))
+            }
+            val authorized = headers["authorization"]
+            if (request[1].startsWith("/v1/pa/")) {
+                val host = headers["host"]?.lowercase()
+                val port = connection.localPort
+                if (headers.containsKey("origin") || host !in setOf("127.0.0.1:$port", "localhost:$port")) {
+                    code = 403
+                    JSONObject().put("error", "loopback-client-required")
+                } else {
+                    val active = socket
+                    val body = readBody(16_384)
+                    mainResult {
+                        check(active != null && socket === active) { "Agent入口已关闭" }
+                        val result = paExtension.handle(request[0], request[1], authorized, body)
+                        code = result.code
+                        result.body
+                    }
+                }
+            } else if (token.isEmpty() || authorized != "Bearer $token") {
+                code = 401
+                JSONObject().put("error", "Bearer令牌无效")
+            } else if (headers.containsKey("origin")) {
+                code = 403
+                JSONObject().put("error", "不接受网页跨域调用")
+            } else {
+                val body = readBody(262_144)
                 if (request[0] == "GET" && request[1] == "/v1/harness/next") {
                     harness().next { socket != null && authorized == "Bearer $token" }
                 } else mainResult {

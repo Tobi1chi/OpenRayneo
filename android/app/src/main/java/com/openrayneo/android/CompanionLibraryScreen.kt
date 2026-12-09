@@ -45,6 +45,21 @@ internal fun AgentServerScreen(model: AppModel, requestBluetoothPermission: () -
             Note("DSH Go：安装 openrayneo-dsh 插件，先在这里复制地址与访问令牌，再去 DSH 聊天页点“连接眼镜”，允许读取剪贴板以保存凭据。自定义端口需先修改插件的 Service URL。保持两款应用的后台运行权限。")
             Note("电脑经USB访问：adb forward tcp:8766 tcp:${state.port}。随后请求电脑127.0.0.1:8766。服务仅监听手机本机地址，不直接开放到局域网。")
             Note("本机 Agent 可查询记录、调用眼镜工具、领取任务并回传回复。记录同步使用下面的独立入口。")
+            HorizontalDivider()
+            SectionLabel("PA 扩展")
+            val paired = model.state.paExtensionPaired
+            val code = model.state.paExtensionCode
+            Note(if (paired) "PA 已配对" else "在 PA 的「设置 → 扩展」扫描这台手机，再输入配对码。")
+            if (code != null) {
+                Text(code, style = MaterialTheme.typography.headlineMedium)
+                Note("配对码 5 分钟内有效，只能使用一次。")
+            }
+            ToolOutlinedButton(onClick = { model.attempt { model.service().agentServer.paExtension.openPairing() } }) {
+                Text(if (code == null) "生成 PA 配对码" else "更换配对码")
+            }
+            if (paired) TextButton(onClick = { model.attempt { model.service().agentServer.paExtension.revoke() } }) {
+                Text("撤销 PA 配对")
+            }
         }
         HorizontalDivider()
         SectionLabel("手机与电脑相遇同步")

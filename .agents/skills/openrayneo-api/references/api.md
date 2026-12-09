@@ -2,7 +2,7 @@
 
 ## 约定
 
-所有 `/v1/` 路由都使用 Bearer token。正文是 JSON 对象；无参数 POST 可以不带正文。脚本的 `response` 是下文的接口返回对象。
+本节的 macOS `/v1/` 路由使用 Bearer token。正文是 JSON 对象。无参数 POST 可以不带正文。脚本的 `response` 是下文的接口返回对象。
 
 - `/health` 不鉴权，返回 `ok`、`bleReady`、`rfcommConnected`。
 - `GET /v1/device` 返回 `ble` 诊断及 `rfcommConnected`；`POST /v1/device/connect` 连接并返回诊断。
@@ -13,6 +13,24 @@
 - `GET /v1/display/events` 是最近 64 条相关回执及丢弃音频计数，可能含私人文字，不是全局活动会话查询。
 - 常见失败：`400` 参数错误，`401` 令牌错误，`403` 权限或所有权限制，`409` 会话冲突，`413` 数据过大，`503`/`504` 连接或传输失败。
 - 没有 HTTP 配对、断开、重启服务、原生导航或视频上传接口；导航/字符视频由调用方生成文本帧，走字幕接口。Mac 的当前位置天气使用系统定位，但没有通用 GPS 或路线 API。恢复出厂现有独立破坏性接口（见维护节），官方账号解绑仍无 HTTP 接口。
+
+## Android PA 扩展
+
+在 OpenRayneo 的「DSH Go 与外部 Agent」打开本机 Agent 入口。默认地址 `http://127.0.0.1:8766`，可从该页更改端口。在该页生成六位配对码后，到 PA 的「设置 → 扩展」扫描本机或填写端口，再输入配对码。
+
+| 方法与路径 | 请求与响应 |
+| --- | --- |
+| `GET /v1/pa/discover` | 无需令牌，返回 `{"service":"openrayneo","protocol":1}` |
+| `POST /v1/pa/pair` | 发送 `{"code":"六位字符串"}`，成功返回 `{"token":"…"}` |
+| `GET /v1/pa/status` | 返回 `enabled`、`glassesConnected`、`batteryPercent`（整数或 `null`）、`permissions`、`capabilities`、`tiers` |
+| `PATCH /v1/pa/preferences` | 分别传入要改的 `enabled`、`permissions`、`tiers`，返回更新后的状态 |
+| `POST /v1/pa/display` | 发送 `{"text":"…"}`，用眼镜短通知显示 PA 的话 |
+| `POST /v1/pa/notifications` | 发送 `{"text":"…","tier":4}`，可带 `title` |
+| `DELETE /v1/pa/pair` | 撤销当前配对，返回 `{"paired":false}` |
+
+`permissions` 与 `capabilities` 字段为 `displayText`、`notifications`、`voiceCommands`、`displaySettings`、`camera`。当前开放且默认启用前两项。语音指令、显示设置和相机留待后续接入。默认推送档位为 `[4,3]`，可改为 `1…4` 的任意子集。
+
+配对码可用一次，五分钟内有效，最多五次无效尝试。重新配对会替换旧 PA 令牌。其余扩展路由使用 `Authorization: Bearer <PA token>`。服务验证回环 `Host`，带 `Origin` 的请求返回 `403`。错误包括 `401` 令牌失败、`403` 配对码或权限限制、`409` 眼镜未连接、`429` 配对尝试过多。显示和推送成功返回 `{"queued":true,"visible":"unverified"}`；眼镜电量取最近一次设备回报。
 
 ## 外部 Agent 语音事件
 
