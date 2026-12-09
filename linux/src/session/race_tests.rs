@@ -19,14 +19,14 @@ async fn concurrent_stop_during_virtual_mic_start_orders_exit_after_start() {
     let gate = t.gate_protocol(PR);
     let start = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     let start_frame = t.wait_frame(PR, 1).await;
     let sid = start_frame.json.unwrap()["sid"].as_str().unwrap().to_string();
 
     let stop = tokio::spawn({
         let c = c.clone();
-        async move { c.stop_virtual_mic().await }
+        async move { c.stop_virtual_mic(None).await }
     });
     tokio::time::sleep(Duration::from_millis(30)).await;
     let mid_frames: Vec<_> = t.frames().into_iter().filter(|m| m.protocol_id == PR).collect();
@@ -36,7 +36,7 @@ async fn concurrent_stop_during_virtual_mic_start_orders_exit_after_start() {
     t.clear_gate();
     gate.add_permits(2);
     let start_err = start.await.unwrap().unwrap_err();
-    let stop_status = stop.await.unwrap();
+    let stop_status = stop.await.unwrap().unwrap();
 
     assert_eq!(start_err.status, 409);
     assert_eq!((stop_status["running"].clone(), stop_status["sid"].clone()), (json!(false), Value::Null));
@@ -53,7 +53,7 @@ async fn virtual_mic_start_cancelled_before_wire_lock_never_sends_type1() {
     let wire_guard = c.hold_wire_ops().await;
     let start = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     for _ in 0..200 {
         if matches!(c.state(), SessionState::VirtualMic(_)) {
@@ -81,7 +81,7 @@ async fn virtual_mic_start_cancelled_before_wire_lock_never_sends_type1() {
             ..VirtualMicData::default()
         };
     }
-    let st = c.stop_virtual_mic().await;
+    let st = c.stop_virtual_mic(None).await.unwrap();
     assert_eq!((st["running"].clone(), st["sid"].clone()), (json!(false), Value::Null));
     assert_eq!(rx.await.unwrap().unwrap_err().status, 409);
     assert!(t.frames().is_empty(), "pre-wire stop must not emit stray type=3");
@@ -153,7 +153,7 @@ async fn stale_virtual_mic_stop_never_stops_newer_decoder_or_clears_newer_sid() 
     let gate = t.gate_protocol(PR);
     let stop1 = tokio::spawn({
         let c = c.clone();
-        async move { c.stop_virtual_mic().await }
+        async move { c.stop_virtual_mic(None).await }
     });
     t.wait_frame(PR, 3).await;
     assert_eq!(c.state(), SessionState::Stopping);
@@ -166,7 +166,7 @@ async fn stale_virtual_mic_stop_never_stops_newer_decoder_or_clears_newer_sid() 
 
     let start2 = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(Some(60), None).await }
+        async move { c.start_virtual_mic(Some(60), None, None).await }
     });
     for _ in 0..200 {
         if matches!(c.state(), SessionState::VirtualMic(_)) {
@@ -178,7 +178,7 @@ async fn stale_virtual_mic_stop_never_stops_newer_decoder_or_clears_newer_sid() 
 
     // Unblock stale stop1; it must NOT clear sid2 or stop sid2's decoder.
     gate.add_permits(1);
-    stop1.await.unwrap();
+    stop1.await.unwrap().unwrap();
 
     let start2_frame = t.wait_frame(PR, 1).await;
     let sid2 = start2_frame.json.unwrap()["sid"].as_str().unwrap().to_string();
@@ -191,16 +191,16 @@ async fn stale_virtual_mic_stop_never_stops_newer_decoder_or_clears_newer_sid() 
     assert_eq!((c.state(), a.mode(), a.stops()), (SessionState::VirtualMic(sid2), Some(AudioMode::Dual48k), 1));
 
     // Stale virtual-mic auto-stop timer must not stop a superseding virtual-mic session.
-    c.stop_virtual_mic().await;
+    c.stop_virtual_mic(None).await.unwrap();
     t.clear();
     let short_start = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(Some(10), None).await }
+        async move { c.start_virtual_mic(Some(10), None, None).await }
     });
     let short_sid = t.wait_frame(PR, 1).await.json.unwrap()["sid"].as_str().unwrap().to_string();
     c.handle_inbound(inbound(PR, 2, Some(json!({"sid": short_sid, "code": 1})), None));
     short_start.await.unwrap().unwrap();
-    c.stop_virtual_mic().await;
+    c.stop_virtual_mic(None).await.unwrap();
     t.clear();
     let long_sid = start_vm(&c, &t).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -226,7 +226,7 @@ async fn virtual_mic_superseding_wake_clears_native_snapshot_and_rejects_next_ro
     c.handle_inbound(inbound(NA, 11, Some(json!({"sid": "r-during"})), None));
     assert_eq!(c.native_snapshot()["sequence"], json!(1));
 
-    c.stop_virtual_mic().await;
+    c.stop_virtual_mic(None).await.unwrap();
     assert_eq!(c.state(), SessionState::Idle);
     let after = c.native_snapshot();
     assert_eq!(after["active"], json!(false));
@@ -252,7 +252,7 @@ async fn accept_right_before_stop_never_wedges_in_stopping() {
     let (c, t, a) = harness(1000);
     let start = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     let sid = t.wait_frame(PR, 1).await.json.unwrap()["sid"].as_str().unwrap().to_string();
 
@@ -261,7 +261,7 @@ async fn accept_right_before_stop_never_wedges_in_stopping() {
     c.handle_inbound(inbound(PR, 2, Some(json!({"sid": sid, "code": 1})), None));
     let stop = tokio::spawn({
         let c = c.clone();
-        async move { c.stop_virtual_mic().await }
+        async move { c.stop_virtual_mic(None).await }
     });
     t.wait_frame(PR, 3).await;
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -269,7 +269,7 @@ async fn accept_right_before_stop_never_wedges_in_stopping() {
     exit_gate.add_permits(2);
 
     let _ = start.await.unwrap();
-    let st = stop.await.unwrap();
+    let st = stop.await.unwrap().unwrap();
     assert_eq!(c.state(), SessionState::Idle, "bridge must never wedge in Stopping");
     assert_eq!((st["running"].clone(), st["sid"].clone()), (json!(false), Value::Null));
     assert_eq!(a.mode(), None);
@@ -278,4 +278,74 @@ async fn accept_right_before_stop_never_wedges_in_stopping() {
     t.clear();
     let next_sid = start_vm(&c, &t).await;
     assert_eq!(c.state(), SessionState::VirtualMic(next_sid));
+}
+
+#[tokio::test]
+async fn delayed_audio_packet_across_stop_start_never_enters_new_session() {
+    let (c, t, a) = harness(1000);
+    let sid1 = start_vm(&c, &t).await;
+
+    // Pause a sid1 audio packet right between releasing coordinator lock and pushing into AudioEngine.
+    let (entered_rx, release_tx) = a.pause_next_push();
+    let delayed_vm = std::thread::spawn({
+        let c = c.clone();
+        let sid1 = sid1.clone();
+        move || {
+            c.handle_inbound(inbound(
+                PR,
+                4,
+                Some(json!({"sid": sid1})),
+                Some(vec![0x11, 0x22]),
+            ));
+        }
+    });
+    entered_rx.recv_timeout(Duration::from_secs(2)).expect("packet reached push");
+
+    // While sid1's packet is parked, stop sid1 and start sid2.
+    c.stop_virtual_mic(Some(&sid1)).await.unwrap();
+    t.clear();
+    a.clear_packets();
+    let sid2 = start_vm(&c, &t).await;
+    assert_ne!(sid1, sid2);
+
+    // Unblock sid1's delayed packet: stale owner epoch must reject it cleanly.
+    release_tx.send(()).unwrap();
+    delayed_vm.join().unwrap();
+    assert!(a.packets().is_empty(), "delayed sid1 packet must not enter sid2 decoder");
+    assert_eq!(c.virtual_mic_status()["audioPackets"], json!(0));
+
+    // A late sid1 packet arriving after sid2 started is also rejected by sid check.
+    c.handle_inbound(inbound(PR, 4, Some(json!({"sid": sid1})), Some(vec![0x33])));
+    assert!(a.packets().is_empty());
+
+    // Valid sid2 packet still flows normally.
+    c.handle_inbound(inbound(PR, 4, Some(json!({"sid": sid2})), Some(vec![0x44])));
+    assert_eq!(a.packets(), vec![vec![0x44]]);
+    assert_eq!(c.virtual_mic_status()["audioPackets"], json!(1));
+
+    // Same cross-session race for 0x0d native audio -> new 0x17 virtual mic.
+    c.stop_virtual_mic(Some(&sid2)).await.unwrap();
+    t.clear();
+    a.clear_packets();
+    let w1 = wake(&c, 1);
+    c.start_native(Some(&w1), Some(60)).await.unwrap();
+    let (entered_rx, release_tx) = a.pause_next_push();
+    let delayed_native = std::thread::spawn({
+        let c = c.clone();
+        move || {
+            c.handle_inbound(inbound(NA, 3, None, Some(vec![0x55, 0x66])));
+        }
+    });
+    entered_rx.recv_timeout(Duration::from_secs(2)).expect("native packet reached push");
+
+    c.stop_native(Some(&w1)).await.unwrap();
+    t.clear();
+    a.clear_packets();
+    let sid3 = start_vm(&c, &t).await;
+
+    release_tx.send(()).unwrap();
+    delayed_native.join().unwrap();
+    assert!(a.packets().is_empty(), "delayed native packet must not enter virtual-mic decoder");
+    assert_eq!(c.virtual_mic_status()["audioPackets"], json!(0));
+    assert_eq!(c.state(), SessionState::VirtualMic(sid3));
 }

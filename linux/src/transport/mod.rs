@@ -408,6 +408,37 @@ impl GlassesTransport for BleTransport {
         self.inner.cancel.notify_waiters();
     }
 
+    async fn handoff_disconnect(&self) {
+        // Lock order: supervisor -> active -> diag (matches try_install).
+        let link = {
+            let mut supervisor = self.inner.supervisor.lock().unwrap();
+            supervisor.suspend();
+            self.inner.cancel.notify_waiters();
+            let mut active = self.inner.active.lock().unwrap();
+            let taken = active.take();
+            {
+                let mut diag = self.inner.diag.lock().unwrap();
+                if let Some(ref l) = taken {
+                    if diag.connection_generation == l.generation {
+                        mark_lost(&mut diag, "Disconnected for handoff");
+                    }
+                } else {
+                    diag.ble.phase = "recoverySuspended".into();
+                }
+            }
+            if taken.is_some() {
+                let _ = self.inner.tx.send(InboundEvent::ConnectionLost {
+                    reason: "Disconnected for handoff".to_string(),
+                });
+            }
+            taken
+        };
+        if let Some(link) = link {
+            link.reader.abort();
+            link.sink.release().await;
+        }
+    }
+
     fn diagnostics(&self) -> TransportDiagnostics {
         self.inner.snapshot()
     }

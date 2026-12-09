@@ -22,7 +22,7 @@ pub(super) fn harness(timeout_ms: u64) -> Harness {
 pub(super) async fn start_vm(c: &Arc<SessionCoordinator>, t: &TestTransport) -> String {
     let task = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     let start = t.wait_frame(PR, 1).await;
     let sid = start.json.unwrap()["sid"].as_str().unwrap().to_string();
@@ -85,14 +85,14 @@ async fn notification_allowed_in_all_connected_states_with_upstream_defaults() {
     let gate = t.gate_protocol(PR);
     let stop = tokio::spawn({
         let c = c.clone();
-        async move { c.stop_virtual_mic().await }
+        async move { c.stop_virtual_mic(None).await }
     });
     t.wait_frame(PR, 3).await;
     assert_eq!(c.state(), SessionState::Stopping);
     assert_eq!(c.virtual_mic_status()["stopping"], json!(true));
     notify(&c).await.unwrap();
     gate.add_permits(1);
-    stop.await.unwrap();
+    stop.await.unwrap().unwrap();
     let notes: Vec<_> =
         t.frames().into_iter().filter(|m| m.protocol_id == PROTO_NOTIFICATION).collect();
     assert_eq!(notes.len(), 5);
@@ -124,7 +124,7 @@ async fn disconnected_returns_503_for_all_session_starts() {
     let id = wake(&c, 1);
     t.set_ready(false);
     assert_eq!(notify(&c).await.unwrap_err().status, 503);
-    assert_eq!(c.start_virtual_mic(None, None).await.unwrap_err().status, 503);
+    assert_eq!(c.start_virtual_mic(None, None, None).await.unwrap_err().status, 503);
     assert_eq!(c.start_native(Some(&id), None).await.unwrap_err().status, 503);
     assert!(t.raw_frames().is_empty());
     assert_eq!(a.mode(), None);
@@ -138,7 +138,11 @@ async fn virtual_mic_start_accepts_matching_sid_and_streams_audio() {
     assert_eq!(a.mode(), Some(crate::types::AudioMode::Dual48k));
     let start = t.wait_frame(PR, 1).await.json.unwrap();
     assert_eq!(start["settings"]["source_language"], "en-US");
-    c.handle_inbound(inbound(PR, 4, None, Some(vec![0xfc, 1, 2])));
+    // Missing or mismatched sid on 0x17 audio packets must be dropped.
+    c.handle_inbound(inbound(PR, 4, None, Some(vec![0xaa, 1])));
+    c.handle_inbound(inbound(PR, 4, Some(json!({"sid": "stale-sid"})), Some(vec![0xbb, 2])));
+    assert!(a.packets().is_empty(), "unmatched 0x17 audio must be dropped");
+    c.handle_inbound(inbound(PR, 4, Some(json!({"sid": sid})), Some(vec![0xfc, 1, 2])));
     assert_eq!(a.packets(), vec![vec![0xfc, 1, 2]]);
     let st = c.virtual_mic_status();
     assert_eq!(
@@ -173,7 +177,7 @@ async fn virtual_mic_start_accepts_matching_sid_and_streams_audio() {
 #[tokio::test]
 async fn virtual_mic_timeout_returns_504_and_sends_exit_frame() {
     let (c, t, a) = harness(60);
-    let err = c.start_virtual_mic(Some(30), Some("zh-CN")).await.unwrap_err();
+    let err = c.start_virtual_mic(Some(30), Some("zh-CN"), None).await.unwrap_err();
     assert_eq!(err.status, 504);
     let sid = t.wait_frame(PR, 1).await.json.unwrap()["sid"].clone();
     assert_eq!(t.wait_frame(PR, 3).await.json.unwrap()["sid"], sid);
@@ -187,7 +191,7 @@ async fn virtual_mic_rejected_code_returns_502_and_cleans_up() {
     let (c, t, a) = harness(1000);
     let task = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     let sid = t.wait_frame(PR, 1).await.json.unwrap()["sid"].clone();
     c.handle_inbound(inbound(PR, 2, Some(json!({"sid": sid, "code": 3})), None));
@@ -199,15 +203,15 @@ async fn virtual_mic_rejected_code_returns_502_and_cleans_up() {
 #[tokio::test]
 async fn virtual_mic_conflicts_and_duration_validation() {
     let (c, t, a) = harness(1000);
-    assert_eq!(c.start_virtual_mic(Some(9), None).await.unwrap_err().status, 400);
-    assert_eq!(c.start_virtual_mic(Some(21_601), None).await.unwrap_err().status, 400);
+    assert_eq!(c.start_virtual_mic(Some(9), None, None).await.unwrap_err().status, 400);
+    assert_eq!(c.start_virtual_mic(Some(21_601), None, None).await.unwrap_err().status, 400);
     assert_eq!(c.state(), SessionState::Idle);
     start_vm(&c, &t).await;
-    assert_eq!(c.start_virtual_mic(None, None).await.unwrap_err().status, 409);
-    c.stop_virtual_mic().await;
+    assert_eq!(c.start_virtual_mic(None, None, None).await.unwrap_err().status, 409);
+    c.stop_virtual_mic(None).await.unwrap();
     let id = wake(&c, 2);
     c.start_native(Some(&id), None).await.unwrap();
-    assert_eq!(c.start_virtual_mic(None, None).await.unwrap_err().status, 409);
+    assert_eq!(c.start_virtual_mic(None, None, None).await.unwrap_err().status, 409);
     let gate = t.gate_protocol(NA);
     let stop = tokio::spawn({
         let c = c.clone();
@@ -220,7 +224,7 @@ async fn virtual_mic_conflicts_and_duration_validation() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     assert_eq!(c.state(), SessionState::Stopping);
-    assert_eq!(c.start_virtual_mic(None, None).await.unwrap_err().status, 409);
+    assert_eq!(c.start_virtual_mic(None, None, None).await.unwrap_err().status, 409);
     assert_eq!(c.start_native(Some(&id), None).await.unwrap_err().status, 409);
     gate.add_permits(1);
     stop.await.unwrap().unwrap();
@@ -237,25 +241,31 @@ async fn virtual_mic_from_wake_ready_invalidates_wake() {
     let id2 = wake(&c, 1);
     assert!(matches!(c.state(), SessionState::VirtualMic(_)), "wake must not hijack vmic");
     assert_eq!(c.start_native(Some(&id2), None).await.unwrap_err().status, 409);
-    c.stop_virtual_mic().await;
+    c.stop_virtual_mic(None).await.unwrap();
     assert_eq!(c.state(), SessionState::Idle);
 }
 
 #[tokio::test]
 async fn virtual_mic_stop_is_idempotent_and_auto_stops_after_duration() {
     let (c, t, a) = harness(1000);
-    let st = c.stop_virtual_mic().await;
+    let st = c.stop_virtual_mic(None).await.unwrap();
     assert_eq!((st["running"].clone(), a.stops()), (json!(false), 0));
     assert!(t.raw_frames().is_empty());
     let sid = start_vm(&c, &t).await;
-    let st = c.stop_virtual_mic().await;
+    // Mismatched sid is rejected with 409 without interrupting the running session.
+    assert_eq!(c.stop_virtual_mic(Some("stale-sid")).await.unwrap_err().status, 409);
+    assert_eq!(c.state(), SessionState::VirtualMic(sid.clone()));
+    let st = c.stop_virtual_mic(Some(&sid)).await.unwrap();
     assert_eq!((st["running"].clone(), st["stopping"].clone()), (json!(false), json!(false)));
     assert_eq!(t.wait_frame(PR, 3).await.json.unwrap()["sid"], json!(sid));
     assert_eq!((c.state(), a.stops()), (SessionState::Idle, 1));
+    // Stale sid once stopped is rejected with 409; unscoped stop remains idempotent.
+    assert_eq!(c.stop_virtual_mic(Some(&sid)).await.unwrap_err().status, 409);
+    assert_eq!(c.stop_virtual_mic(None).await.unwrap()["running"], json!(false));
     t.clear();
     let task = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(Some(10), None).await }
+        async move { c.start_virtual_mic(Some(10), None, None).await }
     });
     let sid = t.wait_frame(PR, 1).await.json.unwrap()["sid"].clone();
     c.handle_inbound(inbound(PR, 2, Some(json!({"sid": sid, "code": 1})), None));
@@ -266,11 +276,23 @@ async fn virtual_mic_stop_is_idempotent_and_auto_stops_after_duration() {
 }
 
 #[tokio::test]
+async fn handoff_stops_active_session_before_releasing_ble_link() {
+    let (c, t, a) = harness(1000);
+    let sid = start_vm(&c, &t).await;
+    t.clear();
+    let diag = c.handoff().await;
+    assert!(!diag.data_channel_ready && !diag.ble_ready && diag.recovery_suspended);
+    assert_eq!(t.handoffs.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(t.wait_frame(PR, 3).await.json.unwrap()["sid"], json!(sid));
+    assert_eq!((c.state(), a.mode(), a.stops()), (SessionState::Idle, None, 1));
+}
+
+#[tokio::test]
 async fn connection_lost_resets_idle_stops_audio_and_clears_waiters() {
     let (c, t, a) = harness(2000);
     let task = tokio::spawn({
         let c = c.clone();
-        async move { c.start_virtual_mic(None, None).await }
+        async move { c.start_virtual_mic(None, None, None).await }
     });
     t.wait_frame(PR, 1).await;
     c.handle_inbound(InboundEvent::ConnectionLost { reason: "link".into() });
@@ -343,7 +365,7 @@ async fn native_start_guards_wake_id_rc_and_duration() {
     assert_eq!(a.mode(), None);
     c.start_native(Some(&id), Some(600)).await.unwrap();
     assert_eq!(c.start_native(Some(&id), None).await.unwrap_err().status, 409);
-    assert_eq!(c.start_virtual_mic(None, None).await.unwrap_err().status, 409);
+    assert_eq!(c.start_virtual_mic(None, None, None).await.unwrap_err().status, 409);
 }
 
 #[tokio::test]

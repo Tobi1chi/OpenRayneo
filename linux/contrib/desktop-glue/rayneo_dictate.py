@@ -56,7 +56,9 @@ import socket
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Callable
 
@@ -71,6 +73,7 @@ from dictate_backends import (  # noqa: E402,F401  (re-exported public API)
 )
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8765"
+ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 DEFAULT_TIMEOUT_S = 8.0  # > bridge 5 s glasses accept window + decoder setup/BLE write
 POLL_INTERVAL_S = 0.25
 CONTROL_CLIENT_TIMEOUT_S = 1.0
@@ -125,16 +128,38 @@ def is_timeout(error: BaseException) -> bool:
     return isinstance(error, (TimeoutError, socket.timeout))
 
 
+def validate_loopback_base_url(base_url: str) -> str:
+    """Validate and normalize an ``http://`` loopback bridge base URL (127.0.0.1/localhost/[::1])."""
+    if (not isinstance(base_url, str) or not base_url
+            or any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7F for c in base_url)):
+        raise ValueError("bridge URL must be a non-empty http loopback URL without whitespace")
+    parts = urllib.parse.urlsplit(base_url)
+    try:
+        port = parts.port
+    except ValueError as err:
+        raise ValueError(f"invalid bridge URL port: {err}") from None
+    if (parts.scheme != "http" or parts.hostname not in ALLOWED_LOOPBACK_HOSTS
+            or port is None or not (1 <= port <= 65535)
+            or parts.username is not None or parts.password is not None
+            or parts.path not in ("", "/") or parts.query or parts.fragment):
+        raise ValueError(
+            "bridge URL must be http://127.0.0.1:PORT, http://localhost:PORT, or http://[::1]:PORT"
+        )
+    host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+    return f"http://{host}:{port}"
+
+
 class BridgeClient:
     """Minimal stdlib client for the frozen OpenRayneo localhost HTTP API."""
 
     def __init__(self, base_url: str = DEFAULT_BASE_URL, token: str = "",
                  timeout_s: float = DEFAULT_TIMEOUT_S):
-        self.base_url = base_url.rstrip("/")
+        self.base_url = validate_loopback_base_url(base_url)
         self.token = token
         self.timeout_s = timeout_s
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
+        base_url = validate_loopback_base_url(self.base_url)
         headers = {"Accept": "application/json"}
         data = None
         if payload is not None:
@@ -142,7 +167,7 @@ class BridgeClient:
             headers["Content-Type"] = "application/json"
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
-        request = urllib.request.Request(self.base_url + path, data=data, method=method,
+        request = urllib.request.Request(base_url + path, data=data, method=method,
                                          headers=headers)
         try:
             with _OPENER.open(request, timeout=self.timeout_s) as response:
@@ -163,7 +188,8 @@ class BridgeClient:
 
     def _start_or_release(self, path: str, payload: dict, release: Callable[[], object]) -> dict:
         # A timed-out start may still be accepted by the glasses just after we
-        # gave up; release it so the session is never left running unowned.
+        # gave up; release ONLY our own scoped session ID so another client's
+        # session is never stopped.
         try:
             return self._request("POST", path, payload)
         except BRIDGE_ERRORS as error:
@@ -174,13 +200,20 @@ class BridgeClient:
                     pass
             raise
 
-    def start_virtual_mic(self, duration: int = 3600, language: str = "en-US") -> dict:
-        return self._start_or_release("/v1/virtual-mic/start",
-                                      {"duration": int(duration), "language": language},
-                                      self.stop_virtual_mic)
+    def start_virtual_mic(self, duration: int = 3600, language: str = "en-US",
+                          sid: str | None = None) -> dict:
+        session_sid = str(uuid.uuid4()) if sid is None else sid
+        if not isinstance(session_sid, str) or not session_sid.strip():
+            raise ValueError("sid must be a non-empty string")
+        return self._start_or_release(
+            "/v1/virtual-mic/start",
+            {"duration": int(duration), "language": language, "sid": session_sid},
+            lambda: self.stop_virtual_mic(session_sid),
+        )
 
-    def stop_virtual_mic(self) -> dict:
-        return self._request("POST", "/v1/virtual-mic/stop", {})
+    def stop_virtual_mic(self, sid: str | None = None) -> dict:
+        return self._request("POST", "/v1/virtual-mic/stop",
+                             {} if sid is None else {"sid": sid})
 
     def get_native_assistant(self) -> dict:
         return self._request("GET", "/v1/assistant/native")
@@ -291,6 +324,7 @@ class Dictator:
         self._thread: threading.Thread | None = None
         self.mode: str | None = None  # "ptt" | "crown"
         self.wake_id: str | None = None
+        self.session_sid: str | None = None
         self.last_text = ""
 
     @property
@@ -307,13 +341,21 @@ class Dictator:
         with self._lock:
             if self.busy:
                 return False
+            client_sid = str(uuid.uuid4())
             try:
-                self.client.start_virtual_mic(language=self.language)
+                status = self.client.start_virtual_mic(language=self.language, sid=client_sid)
             except BRIDGE_ERRORS as error:
+                # Only release our own client_sid for custom non-BridgeClient doubles
+                # (BridgeClient._start_or_release already sends the sid-scoped stop).
                 if is_timeout(error) and not isinstance(self.client, BridgeClient):
-                    self._end_session("ptt", None)
+                    self._end_session("ptt", client_sid)
                 raise
-            self._begin("ptt", None)
+            active_sid = (
+                status.get("sid")
+                if isinstance(status, dict) and isinstance(status.get("sid"), str) and status.get("sid")
+                else client_sid
+            )
+            self._begin("ptt", active_sid)
             return True
 
     def start_crown(self, event: dict) -> bool:
@@ -345,28 +387,32 @@ class Dictator:
         if self._thread is not None:
             self._thread.join(timeout)
 
-    def _begin(self, mode: str, wake_id: str | None):
-        self.mode, self.wake_id = mode, wake_id
+    def _begin(self, mode: str, session_id: str | None):
+        self.mode = mode
+        self.wake_id = session_id if mode == "crown" else None
+        self.session_sid = session_id if mode == "ptt" else None
         self._stop_event = threading.Event()
-        self._thread = threading.Thread(target=self._capture, args=(mode, wake_id, self._stop_event),
+        self._thread = threading.Thread(target=self._capture, args=(mode, session_id, self._stop_event),
                                         name=f"rayneo-{mode}", daemon=True)
         self._thread.start()
 
-    def _end_session(self, mode: str, wake_id: str | None):
+    def _end_session(self, mode: str, session_id: str | None):
+        if not session_id:
+            return
         try:
             if mode == "ptt":
-                self.client.stop_virtual_mic()
+                self.client.stop_virtual_mic(session_id)
             else:
-                self.client.stop_native_assistant(wake_id)
+                self.client.stop_native_assistant(session_id)
         except BRIDGE_ERRORS as error:
             _log(f"stop {mode} failed: {error}")
 
-    def _capture(self, mode: str, wake_id: str | None, stop_event: threading.Event):
+    def _capture(self, mode: str, session_id: str | None, stop_event: threading.Event):
         try:
             try:
                 pcm = self.recorder.record(stop_event)
             finally:
-                self._end_session(mode, wake_id)
+                self._end_session(mode, session_id)
             text = self.transcriber.transcribe(pcm)
             self.last_text = text
             if text:
@@ -374,7 +420,7 @@ class Dictator:
         except Exception as error:  # surface in the daemon log, keep the daemon alive
             _log(f"{mode} capture failed: {error!r}")
         finally:
-            self.mode, self.wake_id = None, None
+            self.mode, self.wake_id, self.session_sid = None, None, None
 
 
 # --- Daemon control socket + CLI ---
@@ -512,7 +558,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except OSError as error:
             _log(f"daemon socket unusable ({error}); running one-shot capture")
-    client = BridgeClient(args.base_url, _read_token())
+    try:
+        client = BridgeClient(args.base_url, _read_token())
+    except ValueError as error:
+        _log(f"invalid bridge URL: {error}")
+        return 1
     transcriber = WhisperTranscriber(args.model, args.device, args.compute_type,
                                      args.whisper_language or None)
     dictator = Dictator(client, PipeWireRecorder(silence_s=args.silence_s), transcriber,

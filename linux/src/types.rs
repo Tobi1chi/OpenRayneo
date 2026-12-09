@@ -217,6 +217,8 @@ pub trait GlassesTransport: Send + Sync {
     fn subscribe_inbound(&self) -> broadcast::Receiver<InboundEvent>;
     async fn interrupt_data_channel(&self);
     async fn suspend_recovery(&self);
+    /// Suspends background recovery and releases any active BLE link for host handoff.
+    async fn handoff_disconnect(&self);
     fn diagnostics(&self) -> TransportDiagnostics;
 }
 
@@ -306,9 +308,9 @@ impl Default for AudioStatus {
 
 /// Audio decoding & virtual microphone output engine implemented by `PipeWireAudioEngine` and `FakeAudioEngine`.
 pub trait AudioEngine: Send + Sync {
-    fn start_stream(&self, mode: AudioMode) -> Result<AudioStatus, BridgeError>;
-    fn push_opus_packet(&self, opus: &[u8]) -> Result<(), BridgeError>;
-    fn stop_stream(&self);
+    fn start_stream(&self, mode: AudioMode, owner: u64) -> Result<AudioStatus, BridgeError>;
+    fn push_opus_packet(&self, owner: u64, opus: &[u8]) -> Result<(), BridgeError>;
+    fn stop_stream(&self, expected_owner: Option<u64>);
     fn devices(&self) -> Vec<VirtualAudioDeviceInfo>;
     fn status(&self) -> AudioStatus;
 }

@@ -183,6 +183,58 @@ class NotifyHardeningTests(GlueHardeningBase):
         self.assertNotIn("Traceback", proc.stderr)
         self.assertGreaterEqual(trunc.hits, 5)
 
+    def test_non_loopback_urls_are_rejected_without_network_io(self):
+        bad_urls = (
+            "http://example.com:8765",
+            "https://127.0.0.1:8765",
+            "http://192.168.1.50:8765",
+            "http://127.0.0.1@example.com:8765",
+            "http://127.0.0.1",
+            "http://127.0.0.1:8765/prefix",
+            "http://127.0.0.1:8765?x=1",
+            "http://127.0.0.1:8765#frag",
+            "http://127.0.0.1:99999",
+            "file:///etc/passwd",
+            "http://127.0.0.1:8765 ",
+        )
+        for bad in bad_urls:
+            with self.assertRaises(ValueError, msg=bad):
+                rayneo_notify.validate_loopback_base_url(bad)
+            with self.assertRaises(ValueError, msg=bad):
+                rayneo_dictate.validate_loopback_base_url(bad)
+            with self.assertRaises(ValueError, msg=bad):
+                rayneo_dictate.BridgeClient(bad, "secret-token")
+
+        # Valid loopback targets (including local SSH tunnel ports and IPv6 ::1) pass.
+        self.assertEqual(rayneo_notify.validate_loopback_base_url("http://127.0.0.1:8765/"),
+                         "http://127.0.0.1:8765")
+        self.assertEqual(rayneo_notify.validate_loopback_base_url("http://localhost:8766"),
+                         "http://localhost:8766")
+        self.assertEqual(rayneo_notify.validate_loopback_base_url("http://[::1]:8766"),
+                         "http://[::1]:8766")
+
+        # Rejected URLs never reach urllib opener (no bearer token or body leaves loopback).
+        with mock.patch.object(rayneo_notify._OPENER, "open",
+                               side_effect=AssertionError("must not open non-loopback URL")):
+            self.assertFalse(rayneo_notify.health_ready("http://192.168.1.50:8765", 1.0))
+            self.assertFalse(rayneo_notify.post_notification(
+                "http://evil.example:8765", "secret-tok", {"title": "T", "body": "secret"}, 1.0))
+            self.assertEqual(
+                rayneo_notify.route_notification(
+                    "T", "secret",
+                    primary_url="http://evil.example:8765", primary_token="p-tok",
+                    fallback_url="https://127.0.0.1:8766", fallback_token="fb-tok",
+                ),
+                "dropped",
+            )
+        # Mutating BridgeClient.base_url after init is also blocked before network I/O.
+        client = rayneo_dictate.BridgeClient("http://127.0.0.1:8765", "secret-tok")
+        client.base_url = "http://evil.example:8765"
+        with mock.patch.object(rayneo_dictate._OPENER, "open",
+                               side_effect=AssertionError("must not open non-loopback URL")):
+            with self.assertRaises(ValueError):
+                client.get_native_assistant()
+
 
 class RaisingClient(FakeClient):
     def __init__(self, stop, failures):
@@ -209,9 +261,13 @@ class DictateHardeningTests(GlueHardeningBase):
         })
         client = rayneo_dictate.BridgeClient(bridge.url, "tok", timeout_s=0.3)
         with self.assertRaises(OSError) as ctx:
-            client.start_virtual_mic()
+            client.start_virtual_mic(sid="ptt-sid-timeout")
         self.assertTrue(rayneo_dictate.is_timeout(ctx.exception))
-        self.assertIsNotNone(bridge.wait_for_post("/v1/virtual-mic/stop", timeout=2))
+        start_req = bridge.wait_for_post("/v1/virtual-mic/start", timeout=2)
+        self.assertEqual(start_req["json"]["sid"], "ptt-sid-timeout")
+        stop_req = bridge.wait_for_post("/v1/virtual-mic/stop", timeout=2)
+        self.assertIsNotNone(stop_req)
+        self.assertEqual(stop_req["json"], {"sid": "ptt-sid-timeout"})
         with self.assertRaises(OSError):
             client.start_native_assistant("w1")
         stop = bridge.wait_for_post("/v1/assistant/native/stop", timeout=2)
@@ -222,14 +278,20 @@ class DictateHardeningTests(GlueHardeningBase):
         with self.assertRaises(rayneo_dictate.BridgeHTTPError):
             client.start_virtual_mic()
         self.assertEqual(len(bridge.posts("/v1/virtual-mic/stop")), before)
-        # Wrapped URLError(TimeoutError) via Dictator.start_ptt also triggers cleanup.
+        # Wrapped URLError(TimeoutError) via Dictator.start_ptt sends a sid-scoped stop (never global).
         fake = FakeClient()
         fake.start_virtual_mic = mock.Mock(
             side_effect=rayneo_dictate.urllib.error.URLError(TimeoutError("late accept")))
         dictator, _ = make_dictator(fake)
         with self.assertRaises(rayneo_dictate.urllib.error.URLError):
             dictator.start_ptt()
-        self.assertEqual(fake.calls, [("stop_virtual_mic",)])
+        sent_sid = fake.start_virtual_mic.call_args.kwargs["sid"]
+        self.assertTrue(isinstance(sent_sid, str) and sent_sid)
+        self.assertEqual(fake.calls, [("stop_virtual_mic", sent_sid)])
+        # If ownership is unknown (_end_session with None), Dictator refuses to issue a blind global stop.
+        fake.calls.clear()
+        dictator._end_session("ptt", None)
+        self.assertEqual(fake.calls, [])
 
     def test_busy_wake_is_retried_and_next_round_starts(self):
         wake = event(2, "wake", "w2", rc=1)

@@ -123,6 +123,19 @@ impl GlassesTransport for FakeTransport {
         self.state.lock().unwrap().diag.recovery_suspended = true;
     }
 
+    async fn handoff_disconnect(&self) {
+        let was_connected = {
+            let mut state = self.state.lock().unwrap();
+            state.diag.recovery_suspended = true;
+            state.diag.data_channel_ready
+        };
+        if was_connected {
+            self.emit_connection_lost("Disconnected for handoff");
+        } else {
+            self.state.lock().unwrap().diag.ble.phase = "recoverySuspended".into();
+        }
+    }
+
     fn diagnostics(&self) -> TransportDiagnostics {
         self.state.lock().unwrap().diag.clone()
     }

@@ -12,6 +12,7 @@ struct FakeState {
     fail_next_start: Option<BridgeError>,
     packets: Vec<Vec<u8>>,
     mode: Option<AudioMode>,
+    owner: Option<u64>,
     stop_count: u64,
 }
 
@@ -60,27 +61,35 @@ impl FakeAudioEngine {
 }
 
 impl AudioEngine for FakeAudioEngine {
-    fn start_stream(&self, mode: AudioMode) -> Result<AudioStatus, BridgeError> {
+    fn start_stream(&self, mode: AudioMode, owner: u64) -> Result<AudioStatus, BridgeError> {
         let mut st = self.lock();
         if let Some(err) = st.fail_next_start.take() {
             return Err(err);
         }
         st.mode = Some(mode);
+        st.owner = Some(owner);
         Ok(Self::snapshot(&st))
     }
 
-    fn push_opus_packet(&self, opus: &[u8]) -> Result<(), BridgeError> {
+    fn push_opus_packet(&self, owner: u64, opus: &[u8]) -> Result<(), BridgeError> {
         let mut st = self.lock();
         if st.mode.is_none() {
             return Err(BridgeError::conflict("audio stream is not running"));
+        }
+        if st.owner != Some(owner) {
+            return Err(BridgeError::conflict("stale audio stream owner"));
         }
         st.packets.push(opus.to_vec());
         Ok(())
     }
 
-    fn stop_stream(&self) {
+    fn stop_stream(&self, expected_owner: Option<u64>) {
         let mut st = self.lock();
+        if expected_owner.is_some_and(|owner| st.owner != Some(owner)) {
+            return;
+        }
         st.mode = None;
+        st.owner = None;
         st.stop_count += 1;
     }
 
@@ -102,33 +111,36 @@ mod tests {
         let fake = FakeAudioEngine::new();
         assert_eq!(fake.active_mode(), None);
         assert_eq!(fake.devices().len(), 2);
-        assert_eq!(fake.push_opus_packet(&[1]).unwrap_err().status, 409);
+        assert_eq!(fake.push_opus_packet(1, &[1]).unwrap_err().status, 409);
 
         fake.set_fail_next_start(Some(BridgeError::service_unavailable("no pipewire")));
         assert_eq!(
-            fake.start_stream(AudioMode::Dual48k).unwrap_err().status,
+            fake.start_stream(AudioMode::Dual48k, 1).unwrap_err().status,
             503
         );
         assert_eq!(fake.active_mode(), None);
 
         let status = fake
-            .start_stream(AudioMode::Mono48k)
+            .start_stream(AudioMode::Mono48k, 1)
             .expect("fault is one-shot");
         assert!(status.running);
         assert_eq!(fake.active_mode(), Some(AudioMode::Mono48k));
-        fake.push_opus_packet(&[1, 2, 3]).unwrap();
-        fake.push_opus_packet(&[4]).unwrap();
+        fake.push_opus_packet(1, &[1, 2, 3]).unwrap();
+        fake.push_opus_packet(1, &[4]).unwrap();
+        assert_eq!(fake.push_opus_packet(99, &[9]).unwrap_err().status, 409);
         assert_eq!(fake.pushed_packets(), vec![vec![1, 2, 3], vec![4]]);
         assert_eq!(fake.status().audio_packets, 2);
 
-        fake.stop_stream();
-        fake.stop_stream();
+        fake.stop_stream(Some(99));
+        assert_eq!(fake.active_mode(), Some(AudioMode::Mono48k));
+        fake.stop_stream(Some(1));
+        fake.stop_stream(None);
         assert_eq!(fake.stop_count(), 2);
         assert_eq!(fake.active_mode(), None);
         assert!(!fake.status().running);
 
         fake.set_fail_next_start(Some(BridgeError::conflict("busy")));
         fake.set_fail_next_start(None);
-        assert!(fake.start_stream(AudioMode::Dual48k).is_ok());
+        assert!(fake.start_stream(AudioMode::Dual48k, 2).is_ok());
     }
 }

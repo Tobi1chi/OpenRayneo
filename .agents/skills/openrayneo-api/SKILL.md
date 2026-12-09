@@ -24,11 +24,11 @@ uv run python .agents/skills/openrayneo-api/scripts/request.py GET /v1/device
 
 脚本仅访问显式配置的本机地址，不经过代理、不跟随重定向、不自动重试。输出 `http_status` 和 `response`，HTTP 错误退出码为 1，本地调用错误为 2。`/health` 不需要令牌，其余接口需要 Bearer token。输出可能包含私人任务或语音内容，应按需读取并在分享前脱敏。
 
-设备操作要求 `/health` 的 `bleReady: true` 与 `rfcommConnected: true`；`ok:true` 表示服务运行。设备模式未连接时可调用一次 `POST /v1/device/connect`，再检查状态。若失败，读取诊断并按连接参考处理，不循环重试。本机记录服务无需连接眼镜。
+设备操作优先检查 `/health` 的 `dataChannelReady: true`（传输无关的业务就绪状态；Linux 纯 BLE 模式下 `transport: "ble"`、`rfcommConnected` 如实为 `false`）；旧版 Mac Bridge 未返回 `dataChannelReady` 时沿用 `bleReady: true` 与 `rfcommConnected: true` 兼容判断。`ok:true` 表示服务运行。设备模式未连接时可调用一次 `POST /v1/device/connect`，再检查状态。若失败，读取诊断并按连接参考处理，不循环重试。本机记录服务无需连接眼镜。
 
 ## 选择操作
 
-按需读取 [API 接口与会话规则](references/api.md)，不要凭官方 APK 的内部消息名猜 HTTP 路由。
+按需读取 [API 接口与会话规则](references/api.md)，不要凭官方 APK 的内部消息名猜 HTTP 路由。Linux 无头桥接当前实现其中的核心子集，见 [Linux 纯 BLE 接口子集](references/api.md#linux-纯-ble-接口子集openrayneo-linux)。
 
 | 用户意图 | 使用路径 |
 | --- | --- |

@@ -161,9 +161,12 @@ class NotifyRoutingTests(unittest.TestCase):
         self.assertEqual(fallback.requests, [])
 
     def test_local_8765_hit_via_macos_rfcomm_connected(self):
-        mac_style = {"ok": True, "bleReady": True, "rfcommConnected": True,
-                     "dataChannelReady": False, "transport": "rfcomm"}
-        local = self.bridge(notify_routes(mac_style))
+        # Legacy macOS /health omits dataChannelReady and relies on bleReady && rfcommConnected.
+        mac_ready = {"ok": True, "bleReady": True, "rfcommConnected": True}
+        mac_ble_not_ready = {"ok": True, "bleReady": False, "rfcommConnected": True}
+        local_not_ready = self.bridge(notify_routes(mac_ble_not_ready))
+        self.assertFalse(rayneo_notify.health_ready(local_not_ready.url, 1.0))
+        local = self.bridge(notify_routes(mac_ready))
         result = rayneo_notify.route_notification(
             "T", "B", app_id="com.x", subtitle="sub", primary_url=local.url, primary_token="tok")
         self.assertEqual(result, "local")
@@ -306,12 +309,13 @@ class FakeClient:
         self.calls.append(("get_native_assistant",))
         return self.snapshots.pop(0) if len(self.snapshots) > 1 else self.snapshots[0]
 
-    def start_virtual_mic(self, duration=3600, language="en-US"):
-        self.calls.append(("start_virtual_mic", language))
-        return virtual_mic(True, "sid-1")
+    def start_virtual_mic(self, duration=3600, language="en-US", sid=None):
+        active_sid = sid or "sid-1"
+        self.calls.append(("start_virtual_mic", language, active_sid))
+        return virtual_mic(True, active_sid)
 
-    def stop_virtual_mic(self):
-        self.calls.append(("stop_virtual_mic",))
+    def stop_virtual_mic(self, sid=None):
+        self.calls.append(("stop_virtual_mic", sid))
         return virtual_mic(False)
 
     def start_native_assistant(self, wake_id, duration=60):
@@ -406,12 +410,15 @@ class DictateTests(unittest.TestCase):
         self.assertEqual(dictator.toggle_ptt(), "started")
         self.assertTrue(dictator.recorder.started.wait(2))
         self.assertTrue(dictator.busy)
-        self.assertEqual(client.calls, [("start_virtual_mic", "en-US")])
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(client.calls[0][:2], ("start_virtual_mic", "en-US"))
+        started_sid = client.calls[0][2]
+        self.assertTrue(started_sid)
         self.assertFalse(dictator.start_ptt())  # second session refused while busy
         self.assertEqual(dictator.toggle_ptt(), "stopping")
         dictator.wait(5)
         self.assertFalse(dictator.busy)
-        self.assertEqual(client.calls[-1], ("stop_virtual_mic",))
+        self.assertEqual(client.calls[-1], ("stop_virtual_mic", started_sid))
         self.assertEqual(dictator.recorder.stopped_by_event, [True])
         self.assertEqual(pasted, [("hello world", False)])
         # Same lifecycle through the daemon control socket used by --toggle-ptt.
@@ -500,7 +507,9 @@ class DictateTests(unittest.TestCase):
                 primary_token="tok"), "local")
             client = rayneo_dictate.BridgeClient(server.url, "tok", timeout_s=2)
             self.assertEqual(set(client.health()), HEALTH_KEYS)
-            self.assertEqual(set(client.start_virtual_mic()), VIRTUAL_MIC_KEYS)
+            started_vm = client.start_virtual_mic(sid="sid-schema")
+            self.assertEqual(set(started_vm), VIRTUAL_MIC_KEYS)
+            self.assertEqual(set(client.stop_virtual_mic("sid-schema")), VIRTUAL_MIC_KEYS)
             self.assertEqual(set(client.stop_virtual_mic()), VIRTUAL_MIC_KEYS)
             self.assertEqual(set(client.get_native_assistant()), NATIVE_KEYS)
             self.assertEqual(client.start_native_assistant("w1")["captureID"], "w1")
@@ -525,9 +534,9 @@ class DictateTests(unittest.TestCase):
         self.assertLessEqual(set(notif), NOTIFICATION_KEYS)
         self.assertTrue(isinstance(notif["title"], str) and isinstance(notif["body"], str))
         start = bodies["/v1/virtual-mic/start"][0]
-        self.assertEqual(start, {"duration": 3600, "language": "en-US"})
+        self.assertEqual(start, {"duration": 3600, "language": "en-US", "sid": "sid-schema"})
         self.assertTrue(10 <= start["duration"] <= 21600)
-        self.assertEqual(bodies["/v1/virtual-mic/stop"], [{}])
+        self.assertEqual(bodies["/v1/virtual-mic/stop"], [{"sid": "sid-schema"}, {}])
         self.assertEqual(bodies["/v1/assistant/native/start"], [{"wakeID": "w1", "duration": 60}])
         self.assertEqual(bodies["/v1/assistant/native/stop"], [{"wakeID": "w9"}, {}])
 

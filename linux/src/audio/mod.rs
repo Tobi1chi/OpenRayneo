@@ -89,6 +89,7 @@ enum Backend {
 
 struct EngineState {
     mode: Option<AudioMode>,
+    owner: Option<u64>,
     decoder: Option<OpusDecoder48k>,
     audio_packets: u64,
     decoded_frames: u64,
@@ -139,6 +140,7 @@ impl PipeWireAudioEngine {
             opus,
             state: Mutex::new(EngineState {
                 mode: None,
+                owner: None,
                 decoder: None,
                 audio_packets: 0,
                 decoded_frames: 0,
@@ -233,7 +235,7 @@ impl PipeWireAudioEngine {
 }
 
 impl AudioEngine for PipeWireAudioEngine {
-    fn start_stream(&self, mode: AudioMode) -> Result<AudioStatus, BridgeError> {
+    fn start_stream(&self, mode: AudioMode, owner: u64) -> Result<AudioStatus, BridgeError> {
         self.ensure_output()?;
         let channels = match mode {
             AudioMode::Dual48k => 2,
@@ -243,6 +245,7 @@ impl AudioEngine for PipeWireAudioEngine {
         let mut st = self.lock();
         st.clear_rings();
         st.mode = Some(mode);
+        st.owner = Some(owner);
         st.decoder = Some(decoder);
         st.audio_packets = 0;
         st.decoded_frames = 0;
@@ -250,12 +253,15 @@ impl AudioEngine for PipeWireAudioEngine {
         Ok(self.snapshot(&st, None))
     }
 
-    fn push_opus_packet(&self, opus: &[u8]) -> Result<(), BridgeError> {
+    fn push_opus_packet(&self, owner: u64, opus: &[u8]) -> Result<(), BridgeError> {
         let mut guard = self.lock();
         let st = &mut *guard;
         let (Some(mode), Some(decoder)) = (st.mode, st.decoder.as_mut()) else {
             return Err(BridgeError::conflict("audio stream is not running"));
         };
+        if st.owner != Some(owner) {
+            return Err(BridgeError::conflict("stale audio stream owner"));
+        }
         let pcm = match decoder.decode_deinterleaved_f32(opus) {
             Ok(pcm) => pcm,
             Err(err) => {
@@ -277,9 +283,13 @@ impl AudioEngine for PipeWireAudioEngine {
         Ok(())
     }
 
-    fn stop_stream(&self) {
+    fn stop_stream(&self, expected_owner: Option<u64>) {
         let mut st = self.lock();
+        if expected_owner.is_some_and(|owner| st.owner != Some(owner)) {
+            return;
+        }
         st.mode = None;
+        st.owner = None;
         st.decoder = None;
         st.clear_rings();
     }
@@ -336,7 +346,7 @@ mod tests {
         );
         assert!(!engine.status().running);
 
-        let started = engine.start_stream(AudioMode::Dual48k).expect("start");
+        let started = engine.start_stream(AudioMode::Dual48k, 1).expect("start");
         assert!(started.running);
         assert_eq!(started.mode, Some(AudioMode::Dual48k));
         assert_eq!(started.channels.len(), 2);
@@ -345,7 +355,7 @@ mod tests {
         let mut enc = TestOpusEncoder::new(2);
         for i in 0..12 {
             let pkt = enc.encode(&sine_frame(i, &[Some(440.0), None]));
-            engine.push_opus_packet(&pkt).expect("push");
+            engine.push_opus_packet(1, &pkt).expect("push");
         }
         let status = engine.status();
         assert_eq!(status.audio_packets, 12);
@@ -377,7 +387,7 @@ mod tests {
 
         // Undecodable packet: counted, surfaced as 400, stream keeps running.
         assert_eq!(
-            engine.push_opus_packet(&[0x03, 0x00]).unwrap_err().status,
+            engine.push_opus_packet(1, &[0x03, 0x00]).unwrap_err().status,
             400
         );
         let status = engine.status();
@@ -387,7 +397,7 @@ mod tests {
         // A 0.5 s burst is capped at 250 ms per channel, dropping the oldest audio.
         for i in 0..25 {
             engine
-                .push_opus_packet(&enc.encode(&sine_frame(i, &[Some(440.0), None])))
+                .push_opus_packet(1, &enc.encode(&sine_frame(i, &[Some(440.0), None])))
                 .unwrap();
         }
         let ch1 = &engine.status().channels[0];
@@ -398,11 +408,11 @@ mod tests {
     #[test]
     fn engine_pipeline_mono48k_routes_ch1_and_stop_clears() {
         let (engine, sink, _) = engine(true);
-        engine.start_stream(AudioMode::Mono48k).expect("start");
+        engine.start_stream(AudioMode::Mono48k, 1).expect("start");
         let mut enc = TestOpusEncoder::new(1);
         for i in 0..10 {
             engine
-                .push_opus_packet(&enc.encode(&sine_frame(i, &[Some(440.0)])))
+                .push_opus_packet(1, &enc.encode(&sine_frame(i, &[Some(440.0)])))
                 .expect("push");
         }
         let status = engine.status();
@@ -417,7 +427,11 @@ mod tests {
         assert!(rms(&pcm1[3 * FRAME..]) > 0.25);
         assert!(render_bytes(&sink, 1, FRAME).iter().all(|s| *s == 0.0));
 
-        engine.stop_stream();
+        // Stale owner stop is ignored while owner 1 is active.
+        engine.stop_stream(Some(99));
+        assert!(engine.status().running);
+
+        engine.stop_stream(Some(1));
         let stopped = engine.status();
         assert!(!stopped.running);
         assert_eq!(stopped.mode, None);
@@ -428,17 +442,27 @@ mod tests {
         assert!(render_bytes(&sink, 0, FRAME).iter().all(|s| *s == 0.0));
         assert_eq!(
             engine
-                .push_opus_packet(&enc.encode(&sine_frame(0, &[Some(440.0)])))
+                .push_opus_packet(1, &enc.encode(&sine_frame(0, &[Some(440.0)])))
                 .unwrap_err()
                 .status,
             409
         );
-        engine.stop_stream();
+        engine.stop_stream(None);
 
-        // Restart resets counters and needs a fresh 40 ms prime.
-        let restarted = engine.start_stream(AudioMode::Dual48k).unwrap();
+        // Restart with owner 2 resets counters and rejects stale owner 1 packets without decoding.
+        let restarted = engine.start_stream(AudioMode::Dual48k, 2).unwrap();
         assert_eq!((restarted.audio_packets, restarted.decode_errors), (0, 0));
         assert_eq!(restarted.decoded_seconds, 0.0);
+        assert_eq!(
+            engine
+                .push_opus_packet(1, &enc.encode(&sine_frame(0, &[Some(440.0)])))
+                .unwrap_err()
+                .status,
+            409
+        );
+        let after_stale = engine.status();
+        assert_eq!((after_stale.audio_packets, after_stale.decode_errors), (0, 0));
+        assert_eq!(after_stale.channels[0].buffered_seconds, 0.0);
     }
 
     #[test]
@@ -448,15 +472,15 @@ mod tests {
         assert_eq!(sink.lock().unwrap().len(), 1);
         assert_eq!(
             engine
-                .push_opus_packet(&[0xF8, 0xFF, 0xFE])
+                .push_opus_packet(1, &[0xF8, 0xFF, 0xFE])
                 .unwrap_err()
                 .status,
             409
         );
-        engine.start_stream(AudioMode::Dual48k).unwrap();
+        engine.start_stream(AudioMode::Dual48k, 1).unwrap();
         let mut enc = TestOpusEncoder::new(2);
         engine
-            .push_opus_packet(&enc.encode(&sine_frame(0, &[Some(440.0), Some(880.0)])))
+            .push_opus_packet(1, &enc.encode(&sine_frame(0, &[Some(440.0), Some(880.0)])))
             .unwrap();
         let status = engine.status();
         assert_eq!(status.channels.len(), 1);
@@ -467,23 +491,25 @@ mod tests {
     #[test]
     fn engine_recovers_after_pipewire_core_error() {
         let (engine, sink, faults) = engine(true);
-        engine.start_stream(AudioMode::Mono48k).expect("start");
+        engine.start_stream(AudioMode::Mono48k, 1).expect("start");
         let mut enc = TestOpusEncoder::new(1);
-        let mut push = |n: u64| {
+        let push = |owner: u64, n: u64| {
+            let mut enc = TestOpusEncoder::new(1);
             for i in 0..n {
                 engine
-                    .push_opus_packet(&enc.encode(&sine_frame(i as usize, &[Some(440.0)])))
+                    .push_opus_packet(owner, &enc.encode(&sine_frame(i as usize, &[Some(440.0)])))
                     .expect("push");
             }
         };
-        push(5);
+        let _ = &mut enc;
+        push(1, 5);
 
         // PipeWire daemon restarts: the core-error callback fires on the live output.
         faults.lock().unwrap().core_error = Some("PipeWire core error id=0 res=-32".into());
         let status = engine.status();
         assert!(status.error.is_some());
         assert!(status.channels.iter().all(|c| !c.running));
-        engine.stop_stream();
+        engine.stop_stream(Some(1));
 
         let counts = || {
             let f = faults.lock().unwrap();
@@ -491,19 +517,19 @@ mod tests {
         };
         // PipeWire still down: dead output was torn down, start returns 503, and backend stays retryable.
         faults.lock().unwrap().fail_next_spawn = Some("connect to PipeWire daemon: refused".into());
-        let err = engine.start_stream(AudioMode::Mono48k).unwrap_err();
+        let err = engine.start_stream(AudioMode::Mono48k, 2).unwrap_err();
         assert_eq!(err.status, 503);
         assert!(engine.status().error.unwrap().contains("refused"));
         assert_eq!(counts(), (1, 1));
 
         // PipeWire is back: start rebuilds rings and nodes, and audio reaches the new consumers.
         let started = engine
-            .start_stream(AudioMode::Mono48k)
+            .start_stream(AudioMode::Mono48k, 3)
             .expect("recovered start");
         assert!(started.running && started.error.is_none());
         assert_eq!(counts(), (2, 1));
         assert_eq!(sink.lock().unwrap().len(), 2);
-        push(10);
+        push(3, 10);
         let status = engine.status();
         assert!(status.error.is_none() && status.channels[0].running);
         assert!((status.channels[0].buffered_seconds - 0.2).abs() < 1e-9);
@@ -512,8 +538,8 @@ mod tests {
         assert_eq!(engine.status().channels[0].buffered_seconds, 0.0);
 
         // A healthy backend is not respawned by later starts.
-        engine.stop_stream();
-        engine.start_stream(AudioMode::Dual48k).expect("restart");
+        engine.stop_stream(Some(3));
+        engine.start_stream(AudioMode::Dual48k, 4).expect("restart");
         assert_eq!(faults.lock().unwrap().spawns, 2);
     }
 }

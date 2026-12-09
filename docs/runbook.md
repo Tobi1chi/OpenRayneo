@@ -98,9 +98,10 @@ install -Dm644 systemd/openrayneo-linux.service ~/.config/systemd/user/openrayne
 systemctl --user daemon-reload && systemctl --user enable --now openrayneo-linux
 ```
 
-- 令牌自动以 `0600` 写入 `~/.config/openrayneo/token`（或 `$XDG_CONFIG_HOME/openrayneo/token`）。`GET /health` 额外返回 `dataChannelReady` 与 `transport: "ble"`（纯 BLE 模式下 `rfcommConnected` 如实为 `false`）。
-- 切换到 Mac 使用前调用 `POST /v1/device/recovery/suspend` 暂停 Linux 自动重连；桌面通知脚本 `linux/contrib/desktop-glue/rayneo_notify.py` 支持本地 `8765` 断开时自动回退至 Mac 反向 SSH 隧道（`ssh -N -R 8766:127.0.0.1:8765 <ubuntu-host>`，设置 `OPENRAYNEO_FALLBACK_URL=http://127.0.0.1:8766` 与 `0600` 权限的 `~/.config/openrayneo/fallback_token`）。
-- 语音听写脚本 `linux/contrib/desktop-glue/rayneo_dictate.py` 支持 GNOME 自定义快捷键（`--toggle-ptt`）与 250 ms 表冠 `0x0d` 轮询（`--daemon`），通过 PipeWire `openrayneo.channel1`、本地 GPU `faster-whisper` 与 `wl-copy`/`ydotool` 上屏；`ydotool` 权限与钩子示例见脚本 `--help` 与 `linux/contrib/desktop-glue/hooks/`。
+- 令牌自动以 `0600` 写入 `~/.config/openrayneo/token`（或 `$XDG_CONFIG_HOME/openrayneo/token`）。`GET /health` 额外返回 `dataChannelReady` 与 `transport: "ble"`（纯 BLE 模式下 `rfcommConnected` 如实为 `false`，客户端应优先判断 `dataChannelReady`，旧版 Mac 回退至 `bleReady && rfcommConnected`）。Linux 当前支持连接/通知/虚拟麦克风/原生表冠子集，明细见 [openrayneo-api 参考](../.agents/skills/openrayneo-api/references/api.md#linux-纯-ble-接口子集openrayneo-linux)。
+- 切换到 Mac 使用时：注意 `POST /v1/device/recovery/suspend` 仅暂停后台自动重连，不会断开已建立的 BLE 链路；完整交接请调用 `POST /v1/device/handoff`（自动结束当前音频会话、暂停后台恢复并调用 BlueZ 断开 BLE，之后随时可用 `POST /v1/device/connect` 切回 Linux），或者先暂停恢复再执行 `bluetoothctl disconnect <MAC>`／直接停止守护进程（`systemctl --user stop openrayneo-linux`）。
+- 桌面通知脚本 `linux/contrib/desktop-glue/rayneo_notify.py` 支持本地 `8765` 断开时自动回退至 Mac 反向 SSH 隧道（`ssh -N -R 8766:127.0.0.1:8765 <ubuntu-host>`，设置 `OPENRAYNEO_FALLBACK_URL=http://127.0.0.1:8766` 与 `0600` 权限的 `~/.config/openrayneo/fallback_token`）；两个脚本均仅允许 `http://` loopback 目标（`127.0.0.1`、`localhost`、`[::1]` 显式端口，兼容本地 SSH 隧道）并禁用代理与重定向。
+- 语音听写脚本 `linux/contrib/desktop-glue/rayneo_dictate.py` 支持 GNOME 自定义快捷键（`--toggle-ptt`）与 250 ms 表冠 `0x0d` 轮询（`--daemon`），按 `sid`/`wakeID` 归属管理虚拟麦克风与表冠会话（过期 `sid` 停止返回 `409`，不会误停其他客户端会话），通过 PipeWire `openrayneo.channel1`、本地 GPU `faster-whisper` 与 `wl-copy`/`ydotool` 上屏；`ydotool` 权限与钩子示例见脚本 `--help` 与 `linux/contrib/desktop-glue/hooks/`。
 
 ## 数据与远端开发
 

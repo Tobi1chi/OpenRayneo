@@ -361,9 +361,14 @@ route = rn.route_notification(
 assert route == "local", f"expected local, got {route}"
 
 client = rd.BridgeClient(base_url=p_url, token=p_tok, timeout_s=3.0)
-started = client.start_virtual_mic(duration=60)
-assert started["running"] is True and started["sid"], started
-stopped = client.stop_virtual_mic()
+started = client.start_virtual_mic(duration=60, sid="e2e-vm-sid-1")
+assert started["running"] is True and started["sid"] == "e2e-vm-sid-1", started
+try:
+    client.stop_virtual_mic("stale-sid")
+    raise AssertionError("stale sid stop must fail with 409")
+except rd.BridgeHTTPError as err:
+    assert err.status == 409, err
+stopped = client.stop_virtual_mic("e2e-vm-sid-1")
 assert stopped["running"] is False, stopped
 
 wakes = []

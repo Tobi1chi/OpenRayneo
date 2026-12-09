@@ -29,6 +29,8 @@ pub(crate) mod test_support {
         pub connects: AtomicU64,
         pub interrupts: AtomicU64,
         pub suspends: AtomicU64,
+        pub handoffs: AtomicU64,
+        suspended: AtomicBool,
     }
 
     impl TestTransport {
@@ -43,6 +45,8 @@ pub(crate) mod test_support {
                 connects: AtomicU64::new(0),
                 interrupts: AtomicU64::new(0),
                 suspends: AtomicU64::new(0),
+                handoffs: AtomicU64::new(0),
+                suspended: AtomicBool::new(false),
             })
         }
         pub fn set_ready(&self, ready: bool) {
@@ -120,12 +124,22 @@ pub(crate) mod test_support {
         }
         async fn suspend_recovery(&self) {
             self.suspends.fetch_add(1, Ordering::SeqCst);
+            self.suspended.store(true, Ordering::SeqCst);
+        }
+        async fn handoff_disconnect(&self) {
+            self.handoffs.fetch_add(1, Ordering::SeqCst);
+            self.suspended.store(true, Ordering::SeqCst);
+            self.ready.store(false, Ordering::SeqCst);
+            let _ = self.tx.send(InboundEvent::ConnectionLost {
+                reason: "Disconnected for handoff".into(),
+            });
         }
         fn diagnostics(&self) -> TransportDiagnostics {
             let ready = self.ready.load(Ordering::SeqCst);
             TransportDiagnostics {
                 ble_ready: ready,
                 data_channel_ready: ready,
+                recovery_suspended: self.suspended.load(Ordering::SeqCst),
                 ..TransportDiagnostics::default()
             }
         }
@@ -134,9 +148,13 @@ pub(crate) mod test_support {
     #[derive(Default)]
     pub(crate) struct TestAudio {
         pub mode: Mutex<Option<AudioMode>>,
+        pub owner: Mutex<Option<u64>>,
         pub packets: Mutex<Vec<Vec<u8>>>,
         pub stops: AtomicU64,
         pub fail_start: Mutex<Option<BridgeError>>,
+        /// One-shot blocking hook fired right before `push_opus_packet` acquires `owner`
+        /// (models a thread paused between `coordinator.lock()` and `audio.push_opus_packet`).
+        pub push_barrier: Mutex<Option<(std::sync::mpsc::SyncSender<()>, std::sync::mpsc::Receiver<()>)>>,
     }
 
     impl TestAudio {
@@ -152,22 +170,51 @@ pub(crate) mod test_support {
         pub fn packets(&self) -> Vec<Vec<u8>> {
             self.packets.lock().unwrap().clone()
         }
+        pub fn clear_packets(&self) {
+            self.packets.lock().unwrap().clear();
+        }
+        /// Pause the next `push_opus_packet` call until the returned sender is signalled.
+        pub fn pause_next_push(
+            &self,
+        ) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::SyncSender<()>) {
+            let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(1);
+            let (release_tx, release_rx) = std::sync::mpsc::sync_channel(1);
+            *self.push_barrier.lock().unwrap() = Some((entered_tx, release_rx));
+            (entered_rx, release_tx)
+        }
     }
 
     impl AudioEngine for TestAudio {
-        fn start_stream(&self, mode: AudioMode) -> Result<AudioStatus, BridgeError> {
+        fn start_stream(&self, mode: AudioMode, owner: u64) -> Result<AudioStatus, BridgeError> {
             if let Some(err) = self.fail_start.lock().unwrap().take() {
                 return Err(err);
             }
             *self.mode.lock().unwrap() = Some(mode);
+            *self.owner.lock().unwrap() = Some(owner);
             Ok(self.status())
         }
-        fn push_opus_packet(&self, opus: &[u8]) -> Result<(), BridgeError> {
+        fn push_opus_packet(&self, owner: u64, opus: &[u8]) -> Result<(), BridgeError> {
+            if let Some((entered_tx, release_rx)) = self.push_barrier.lock().unwrap().take() {
+                let _ = entered_tx.send(());
+                let _ = release_rx.recv();
+            }
+            let current = *self.owner.lock().unwrap();
+            if self.mode().is_none() {
+                return Err(BridgeError::conflict("audio stream is not running"));
+            }
+            if current != Some(owner) {
+                return Err(BridgeError::conflict("stale audio stream owner"));
+            }
             self.packets.lock().unwrap().push(opus.to_vec());
             Ok(())
         }
-        fn stop_stream(&self) {
+        fn stop_stream(&self, expected_owner: Option<u64>) {
+            let mut owner = self.owner.lock().unwrap();
+            if expected_owner.is_some_and(|expected| *owner != Some(expected)) {
+                return;
+            }
             self.stops.fetch_add(1, Ordering::SeqCst);
+            *owner = None;
             *self.mode.lock().unwrap() = None;
         }
         fn devices(&self) -> Vec<VirtualAudioDeviceInfo> {
@@ -407,8 +454,21 @@ mod tests {
         let (status, diag) = call(addr, "POST", "/v1/device/recover-data-channel", None).await;
         assert_eq!((status, diag["ble"]["phase"].clone()), (202, json!("idle")));
         assert_eq!(call(addr, "POST", "/v1/device/recovery/suspend", None).await.0, 200);
-        let counts = (t.connects.load(Ordering::SeqCst), t.interrupts.load(Ordering::SeqCst), t.suspends.load(Ordering::SeqCst));
-        assert_eq!(counts, (1, 1, 1));
+        // suspend_recovery does NOT drop the active link; handoff suspends AND disconnects.
+        assert_eq!(call(addr, "GET", "/v1/device", None).await.1["dataChannelReady"], json!(true));
+        let (status, handoff_diag) = call(addr, "POST", "/v1/device/handoff", None).await;
+        assert_eq!(
+            (status, handoff_diag["dataChannelReady"].clone(), handoff_diag["recoverySuspended"].clone()),
+            (200, json!(false), json!(true))
+        );
+        t.set_ready(true);
+        let counts = (
+            t.connects.load(Ordering::SeqCst),
+            t.interrupts.load(Ordering::SeqCst),
+            t.suspends.load(Ordering::SeqCst),
+            t.handoffs.load(Ordering::SeqCst),
+        );
+        assert_eq!(counts, (1, 1, 1, 1));
         assert_eq!(call(addr, "POST", "/v1/notifications", Some(json!({"title": "x"}))).await.0, 400);
         assert_eq!(call(addr, "POST", "/v1/notifications", Some(json!({"title": 1, "body": "b"}))).await.0, 400);
         let note = json!({"title": "Build", "body": "done", "appName": "CI", "subtitle": "s"});
@@ -440,20 +500,28 @@ mod tests {
         }
         assert_eq!(call(addr, "POST", "/v1/virtual-mic/start?duration=5", None).await.0, 400);
         assert_eq!(call(addr, "POST", "/v1/virtual-mic/start", Some(json!({"duration": "x"}))).await.0, 400);
-        let (status, vm) = accepted_start(addr, &c, &t, "/v1/virtual-mic/start", json!({"language": "ja-JP"})).await;
-        assert_eq!((status, vm["running"].clone(), vm["engine"].clone()), (200, json!(true), json!("virtual-microphone")));
-        assert!(vm["sid"].is_string());
+        assert_eq!(call(addr, "POST", "/v1/virtual-mic/start", Some(json!({"sid": "   "}))).await.0, 400);
+        let (status, vm) = accepted_start(addr, &c, &t, "/v1/virtual-mic/start", json!({"language": "ja-JP", "sid": "client-sid-1"})).await;
+        assert_eq!((status, vm["running"].clone(), vm["engine"].clone(), vm["sid"].clone()), (200, json!(true), json!("virtual-microphone"), json!("client-sid-1")));
         assert_eq!(t.wait_frame(PR, 1).await.json.unwrap()["settings"]["target_language"], "ja-JP");
         assert_eq!(call(addr, "POST", "/v1/virtual-mic/start", Some(json!({}))).await.0, 409);
         assert_eq!(call(addr, "POST", "/v1/prompts/start", Some(json!({"microphone_enabled": true}))).await.0, 409);
-        let (status, vm) = call(addr, "POST", "/v1/virtual-mic/stop", None).await;
+        // Stale/mismatched sid on stop is rejected with 409 without stopping the active session.
+        assert_eq!(call(addr, "POST", "/v1/virtual-mic/stop", Some(json!({"sid": "wrong-sid"}))).await.0, 409);
+        assert_eq!(call(addr, "POST", "/v1/virtual-mic/stop", Some(json!({"sid": ""}))).await.0, 400);
+        assert_eq!(call(addr, "GET", "/v1/virtual-mic", None).await.1["running"], json!(true));
+        let (status, vm) = call(addr, "POST", "/v1/virtual-mic/stop", Some(json!({"sid": "client-sid-1"}))).await;
         assert_eq!((status, vm["running"].clone(), vm["sid"].clone()), (200, json!(false), Value::Null));
+        // Stale sid once idle is rejected with 409; legacy unscoped stop stays idempotent 200.
+        assert_eq!(call(addr, "POST", "/v1/virtual-mic/stop", Some(json!({"sid": "client-sid-1"}))).await.0, 409);
         assert_eq!(call(addr, "POST", "/v1/virtual-mic/stop", None).await.0, 200);
         assert_eq!(call(addr, "POST", "/v1/prompts/start", Some(json!({}))).await.0, 400);
         assert_eq!(call(addr, "POST", "/v1/prompts/start", Some(json!({"microphone_enabled": "yes"}))).await.0, 400);
         let (status, vm) = accepted_start(addr, &c, &t, "/v1/prompts/start", json!({"microphone_enabled": true, "duration": 60})).await;
         assert_eq!((status, vm["accepted"].clone(), vm["running"].clone()), (200, json!(true), json!(true)));
-        let (status, vm) = call(addr, "POST", "/v1/prompts/stop", None).await;
+        let prompt_sid = vm["sid"].as_str().unwrap().to_string();
+        assert_eq!(call(addr, "POST", "/v1/prompts/stop", Some(json!({"sid": "stale-prompt"}))).await.0, 409);
+        let (status, vm) = call(addr, "POST", "/v1/prompts/stop", Some(json!({"sid": prompt_sid}))).await;
         assert_eq!((status, vm["running"].clone()), (200, json!(false)));
         assert_eq!(a.stops(), 2);
     }

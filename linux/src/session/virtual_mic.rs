@@ -18,15 +18,29 @@ fn cancelled_start_error(mut rx: oneshot::Receiver<AcceptResult>) -> BridgeError
     }
 }
 
+fn validate_sid(raw: &str) -> Result<String, BridgeError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 128 || trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(BridgeError::bad_request(
+            "sid must be a non-empty string without control characters (max 128 chars)",
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
 impl SessionCoordinator {
     /// `0x17` virtual-mic start; waits for glasses `type=2` (`code=1`, same sid).
     pub async fn start_virtual_mic(
         self: &Arc<Self>,
         duration: Option<i64>,
         language: Option<&str>,
+        requested_sid: Option<&str>,
     ) -> Result<Value, BridgeError> {
         self.require_connected()?;
-        let sid = uuid::Uuid::new_v4().to_string();
+        let sid = match requested_sid {
+            Some(raw) => validate_sid(raw)?,
+            None => uuid::Uuid::new_v4().to_string(),
+        };
         let (tx, rx) = oneshot::channel();
         let duration = {
             let mut inner = self.lock();
@@ -137,7 +151,7 @@ impl SessionCoordinator {
             inner.timer = Some(tokio::spawn(async move {
                 tokio::time::sleep(delay).await;
                 if let Some(me) = Weak::upgrade(&weak) {
-                    me.stop_virtual_mic_inner(Some(&expected), Some(owner_id), true).await;
+                    let _ = me.stop_virtual_mic_inner(Some(&expected), Some(owner_id), true).await;
                 }
             }));
         }
@@ -193,9 +207,17 @@ impl SessionCoordinator {
         }
     }
 
-    /// Idempotent `0x17` stop: `Stopping` → exit frame → audio stop → `Idle`.
-    pub async fn stop_virtual_mic(&self) -> Value {
-        self.stop_virtual_mic_inner(None, None, false).await
+    /// `0x17` stop: `Stopping` → exit frame → audio stop → `Idle`.
+    ///
+    /// When `expected_sid` is `None`, behaves as an idempotent legacy stop.
+    /// When `expected_sid` is `Some(sid)`, stops only if `sid` matches the active
+    /// virtual-mic session and rejects stale or mismatched SIDs with `409`.
+    pub async fn stop_virtual_mic(&self, expected_sid: Option<&str>) -> Result<Value, BridgeError> {
+        let validated = match expected_sid {
+            Some(raw) => Some(validate_sid(raw)?),
+            None => None,
+        };
+        self.stop_virtual_mic_inner(validated.as_deref(), None, false).await
     }
 
     async fn stop_virtual_mic_inner(
@@ -203,28 +225,44 @@ impl SessionCoordinator {
         expected: Option<&str>,
         expected_owner: Option<u64>,
         from_timer: bool,
-    ) -> Value {
+    ) -> Result<Value, BridgeError> {
         let _wire_guard = self.wire_op_lock.lock().await;
         let stop_target = {
             let mut inner = self.lock();
             match inner.state.clone() {
-                SessionState::VirtualMic(sid)
-                    if expected.is_none_or(|e| e == sid)
-                        && expected_owner.is_none_or(|o| inner.session_audio == Some(o)) =>
-                {
-                    inner.clear_timer(from_timer);
-                    inner.cancel_pending(BridgeError::conflict("virtual microphone stopped"));
-                    if !inner.vm.start_sent {
-                        inner.state = SessionState::Idle;
-                        inner.vm.sid = None;
+                SessionState::VirtualMic(sid) => {
+                    if expected.is_some_and(|e| e != sid) {
+                        if from_timer {
+                            None
+                        } else {
+                            return Err(BridgeError::conflict(
+                                "virtual microphone session sid does not match active session",
+                            ));
+                        }
+                    } else if expected_owner.is_some_and(|o| inner.session_audio != Some(o)) {
                         None
                     } else {
-                        let owner_id = inner.session_audio;
-                        inner.state = SessionState::Stopping;
-                        Some((sid, owner_id))
+                        inner.clear_timer(from_timer);
+                        inner.cancel_pending(BridgeError::conflict("virtual microphone stopped"));
+                        if !inner.vm.start_sent {
+                            inner.state = SessionState::Idle;
+                            inner.vm.sid = None;
+                            None
+                        } else {
+                            let owner_id = inner.session_audio;
+                            inner.state = SessionState::Stopping;
+                            Some((sid, owner_id))
+                        }
                     }
                 }
-                _ => None,
+                _ => {
+                    if expected.is_some() && !from_timer {
+                        return Err(BridgeError::conflict(
+                            "virtual microphone session sid does not match active session",
+                        ));
+                    }
+                    None
+                }
             }
         };
         if let Some((sid, owner_id)) = stop_target {
@@ -232,7 +270,7 @@ impl SessionCoordinator {
             let mut inner = self.lock();
             self.finish_virtual_mic_stop(&mut inner, &sid, owner_id, send_err);
         }
-        self.virtual_mic_status()
+        Ok(self.virtual_mic_status())
     }
 
     /// `GET /v1/virtual-mic` snapshot (frozen schema).

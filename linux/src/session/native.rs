@@ -208,21 +208,32 @@ impl SessionCoordinator {
 
     fn handle_native_audio(&self, msg: &RemoteMessage) {
         let Some(data) = msg.audio_data.as_deref() else { return };
-        if !matches!(self.lock().state, SessionState::NativeCapturing(_)) {
-            return;
-        }
-        let pushed = self.audio.push_opus_packet(data);
+        let owner = {
+            let inner = self.lock();
+            if !matches!(inner.state, SessionState::NativeCapturing(_)) {
+                return;
+            }
+            let Some(owner) = inner.session_audio else { return };
+            owner
+        };
+        let pushed = self.audio.push_opus_packet(owner, data);
         let decoded = self.audio.status().decoded_seconds;
         let mut inner = self.lock();
-        if !matches!(inner.state, SessionState::NativeCapturing(_)) {
+        if inner.session_audio != Some(owner)
+            || !matches!(inner.state, SessionState::NativeCapturing(_))
+        {
             return;
         }
         let n = &mut inner.native;
-        n.audio_packets += 1;
-        n.audio_bytes += data.len() as u64;
-        n.decoded_seconds = decoded;
-        if let Err(err) = pushed {
-            n.error = Some(err.message);
+        match pushed {
+            Ok(()) => {
+                n.audio_packets += 1;
+                n.audio_bytes += data.len() as u64;
+                n.decoded_seconds = decoded;
+            }
+            Err(err) => {
+                n.error = Some(err.message);
+            }
         }
     }
 }

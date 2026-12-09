@@ -315,3 +315,40 @@ async fn recover_data_channel_before_first_connect_runs_one_burst() {
     assert!(d.data_channel_ready && d.ble_ready);
     assert_eq!(d.connection_generation, 1);
 }
+
+#[tokio::test]
+async fn handoff_disconnect_suspends_recovery_and_releases_active_ble_link() {
+    let calls = Arc::new(AtomicU32::new(0));
+    let c = calls.clone();
+    let t = BleTransport::with_recovery_attempt(
+        BleTransportConfig::default(),
+        Arc::new(move |_| {
+            c.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Err(BridgeError::service_unavailable("unexpected recovery")) })
+        }),
+    );
+    *t.inner.supervisor.lock().unwrap() = RecoverySupervisor::new(fast_policy());
+    let mut rx = t.subscribe_inbound();
+    let sink = Arc::new(RecordingSink::default());
+    let _feed = install_fake_link(&t, sink.clone());
+    assert!(t.diagnostics().data_channel_ready);
+
+    // suspend_recovery keeps the existing link alive (existing semantics unchanged).
+    t.suspend_recovery().await;
+    assert!(t.diagnostics().data_channel_ready && t.diagnostics().recovery_suspended);
+    assert!(!sink.released.load(Ordering::SeqCst));
+
+    // handoff_disconnect suspends recovery AND releases the BLE link without spawning recovery.
+    t.handoff_disconnect().await;
+    assert!(sink.released.load(Ordering::SeqCst));
+    assert!(matches!(
+        next_event(&mut rx).await,
+        InboundEvent::ConnectionLost { ref reason } if reason.contains("handoff")
+    ));
+    let d = t.diagnostics();
+    assert!(!d.data_channel_ready && !d.ble_ready && d.recovery_suspended);
+    assert_eq!(t.send_frame(vec![1]).await.unwrap_err().status, 503);
+
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 0, "handoff must never spawn auto-recovery");
+}

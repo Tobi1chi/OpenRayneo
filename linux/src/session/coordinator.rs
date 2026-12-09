@@ -11,7 +11,7 @@
 //! in response to `ConnectionLost`. Virtual-mic and native session flows live in
 //! the sibling `virtual_mic` and `native` modules.
 
-use super::Inner;
+use super::{json_str, Inner};
 use crate::protocol::messages::{
     build_native_assistant_control_frame, build_notification_frame, build_prompt_exit_frame,
     PROMPT_TYPE_AUDIO, PROMPT_TYPE_EXIT, PROMPT_TYPE_RESULT,
@@ -141,10 +141,11 @@ impl SessionCoordinator {
 
     /// Starts the decoder for the session holding `state`; returns its owner epoch.
     pub(super) fn start_audio(&self, inner: &mut Inner, mode: AudioMode) -> Result<u64, BridgeError> {
-        self.audio.start_stream(mode)?;
-        inner.audio_owner += 1;
-        inner.session_audio = Some(inner.audio_owner);
-        Ok(inner.audio_owner)
+        let next_owner = inner.audio_owner + 1;
+        self.audio.start_stream(mode, next_owner)?;
+        inner.audio_owner = next_owner;
+        inner.session_audio = Some(next_owner);
+        Ok(next_owner)
     }
 
     /// Stops the decoder only while `owner` still owns it (stale holders are no-ops).
@@ -153,7 +154,7 @@ impl SessionCoordinator {
             inner.session_audio = None;
         }
         if inner.audio_owner == owner {
-            self.audio.stop_stream();
+            self.audio.stop_stream(Some(owner));
             inner.audio_owner += 1;
         }
     }
@@ -168,7 +169,7 @@ impl SessionCoordinator {
     /// Unconditional stop (link loss / shutdown); invalidates every holder.
     fn force_stop_audio(&self, inner: &mut Inner) {
         inner.session_audio = None;
-        self.audio.stop_stream();
+        self.audio.stop_stream(None);
         inner.audio_owner += 1;
     }
 
@@ -196,6 +197,15 @@ impl SessionCoordinator {
 
     pub async fn suspend_recovery(&self) -> TransportDiagnostics {
         self.transport.suspend_recovery().await;
+        self.transport.diagnostics()
+    }
+
+    /// Gracefully ends any active audio session, suspends recovery, and drops the BLE link
+    /// so another host (e.g. macOS) can connect immediately.
+    pub async fn handoff(&self) -> TransportDiagnostics {
+        let _ = self.stop_virtual_mic(None).await;
+        let _ = self.stop_native(None).await;
+        self.transport.handoff_disconnect().await;
         self.transport.diagnostics()
     }
 
@@ -233,7 +243,7 @@ impl SessionCoordinator {
 
     /// Stops any active session and the audio engine (daemon shutdown).
     pub async fn shutdown(&self) {
-        self.stop_virtual_mic().await;
+        let _ = self.stop_virtual_mic(None).await;
         let _ = self.stop_native(None).await;
         let mut inner = self.lock();
         self.force_stop_audio(&mut inner);
@@ -263,16 +273,28 @@ impl SessionCoordinator {
             Some(PROMPT_TYPE_RESULT) => self.lock().resolve_prompt_start(msg),
             Some(PROMPT_TYPE_AUDIO) => {
                 let Some(data) = msg.audio_data.as_deref() else { return };
-                {
-                    let mut inner = self.lock();
-                    if !matches!(inner.state, SessionState::VirtualMic(_)) {
+                let owner = {
+                    let inner = self.lock();
+                    let SessionState::VirtualMic(ref active_sid) = inner.state else { return };
+                    if json_str(msg, "sid") != Some(active_sid.as_str()) {
                         return;
                     }
-                    inner.vm.audio_packets += 1;
-                    inner.vm.last_audio_at = Some(Instant::now());
-                }
-                if let Err(err) = self.audio.push_opus_packet(data) {
-                    tracing::debug!("virtual mic packet rejected: {err}");
+                    let Some(owner) = inner.session_audio else { return };
+                    owner
+                };
+                match self.audio.push_opus_packet(owner, data) {
+                    Ok(()) => {
+                        let mut inner = self.lock();
+                        if inner.session_audio == Some(owner)
+                            && matches!(inner.state, SessionState::VirtualMic(_))
+                        {
+                            inner.vm.audio_packets += 1;
+                            inner.vm.last_audio_at = Some(Instant::now());
+                        }
+                    }
+                    Err(err) => {
+                        tracing::debug!("virtual mic packet rejected: {err}");
+                    }
                 }
             }
             Some(PROMPT_TYPE_EXIT) => {
