@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "cards": [
+    {
+      "cardType": 2,
+      "title": "等待构建的间隙",
+      "subtitle": "转动旋钮，从窗边的猫切到监视面板，再看构建还要多久。",
+      "apps": [
+        {
+          "packageName": "io.github.tobi1chi.openrayneoui",
+          "appName": "OpenRayneo UI",
+          "icon": "icon_override.png",
+          "categoryName": "效率工具",
+          "versionCode": 9,
+          "versionName": "0.5.3"
+        }
+      ]
+    }
+  ]
+}

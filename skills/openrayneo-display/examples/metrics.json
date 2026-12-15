@@ -1,0 +1,16 @@
+{
+  "id": "metrics",
+  "title": "显卡监视 · 演示数据",
+  "template": "monitor",
+  "version": 1,
+  "data": {
+    "device": "GPU   /   RX 7800 XT",
+    "caption": "演示数据",
+    "loadLabel": "核心负载", "load": 84,
+    "tempLabel": "核心温度", "temp": 68,
+    "temperatures": [51,54,53,58,60,56,57,64,61,59,62,67,64,66,70,68],
+    "vramLabel": "显存占用", "vram": 11.5,
+    "powerLabel": "实时功耗", "power": 202,
+    "watts": [122,145,171,149,183,214,163,194,148,169,207,232,190,202]
+  }
+}

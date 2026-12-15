@@ -41,3 +41,14 @@ uv run scripts/display.py focus reading 2
 ## 让几张卡共存
 
 两张卡可以引用同一份模板，也可以完全不同。用 status 找到目标 id 和 rev，再用 focus 切换，或用 close 收起。用户可以用旋钮逆时针查看上一张，顺时针查看下一张。后台更新不切换前台。没有数据支持时可以只画文字、轮廓或场景，无需估计完成率。
+
+## 拆开四框监视面板
+
+[监视面板](../examples/monitor.json)把同一块画布分成四个区域。仪表展示当前负载，折线保留温度变化，横条显示显存相对于容量的占比，柱形显示各次采样的功耗。它们可以拆开使用。图形都来自基本节点，rApp 中无需添加专门的显卡控件。
+
+```sh
+uv run scripts/display.py define examples/monitor.json
+uv run scripts/display.py present examples/metrics.json
+```
+
+[示例输入](../examples/metrics.json)是演示数据。接入设备时先核对显存容量、温度和功耗范围，再修改模板里的比例和刻度。单次采样可以同时更新读数和曲线数组，避免新读数对应旧曲线。

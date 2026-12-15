@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0",
+  "cards": [
+    {
+      "cardType": 2,
+      "title": "While the build runs",
+      "subtitle": "One turn from a cat to charts, then build status.",
+      "apps": [
+        {
+          "packageName": "io.github.tobi1chi.openrayneoui",
+          "appName": "OpenRayneo UI",
+          "icon": "icon_override.png",
+          "categoryName": "Efficiency Tools",
+          "versionCode": 9,
+          "versionName": "0.5.3"
+        }
+      ]
+    }
+  ]
+}

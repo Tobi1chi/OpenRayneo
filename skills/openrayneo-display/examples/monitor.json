@@ -1,0 +1,56 @@
+{
+  "name": "monitor",
+  "version": 1,
+  "fields": {
+    "device": "string", "caption": "string",
+    "loadLabel": "string", "load": "number",
+    "tempLabel": "string", "temp": "number", "temperatures": "series",
+    "vramLabel": "string", "vram": "number",
+    "powerLabel": "string", "power": "number", "watts": "series"
+  },
+  "nodes": [
+    {"kind":"text","x":20,"y":10,"size":20,"w":340,"bind":"device"},
+    {"kind":"text","x":370,"y":10,"size":18,"w":148,"bind":"caption","align":"right"},
+    {"kind":"group","x":18,"y":39,"nodes":[
+      {"kind":"rect","x":0,"y":0,"w":248,"h":80,"r":10,"stroke":2,"tone":"muted"},
+      {"kind":"text","x":14,"y":11,"w":108,"size":18,"bind":"loadLabel"},
+      {"kind":"text","x":14,"y":37,"w":108,"size":28,"bind":"load","suffix":"%"},
+      {"kind":"arc","x":178,"y":43,"r":30,"start":135,"sweep":270,"stroke":4,"tone":"muted"},
+      {"kind":"arc","x":178,"y":43,"r":30,"start":135,"sweep":{"bind":"load","scale":2.7},"stroke":6},
+      {"kind":"circle","x":178,"y":43,"r":4,"fill":true},
+      {"kind":"line","x":140,"y":43,"x2":135,"y2":43,"tone":"muted"},
+      {"kind":"line","x":216,"y":43,"x2":221,"y2":43,"tone":"muted"},
+      {"kind":"line","x":161,"y":43,"x2":166,"y2":43,"tone":"muted"},
+      {"kind":"line","x":190,"y":43,"x2":195,"y2":43,"tone":"muted"}
+    ]},
+    {"kind":"group","x":274,"y":39,"nodes":[
+      {"kind":"rect","x":0,"y":0,"w":248,"h":80,"r":10,"stroke":2,"tone":"muted"},
+      {"kind":"text","x":14,"y":11,"w":108,"size":18,"bind":"tempLabel"},
+      {"kind":"text","x":14,"y":37,"w":108,"size":28,"bind":"temp","suffix":" °C"},
+      {"kind":"line","x":122,"y":16,"x2":232,"y2":16,"tone":"faint"},
+      {"kind":"line","x":122,"y":40,"x2":232,"y2":40,"tone":"faint"},
+      {"kind":"line","x":122,"y":64,"x2":232,"y2":64,"tone":"muted"},
+      {"kind":"plot","x":122,"y":16,"w":110,"h":48,"min":48,"max":72,"bind":"temperatures","stroke":3},
+      {"kind":"circle","x":232,"y":{"bind":"temp","scale":-2,"offset":160},"r":4,"fill":true}
+    ]},
+    {"kind":"group","x":18,"y":128,"nodes":[
+      {"kind":"rect","x":0,"y":0,"w":248,"h":80,"r":10,"stroke":2,"tone":"muted"},
+      {"kind":"text","x":14,"y":11,"w":108,"size":18,"bind":"vramLabel"},
+      {"kind":"text","x":14,"y":37,"w":108,"size":28,"bind":"vram","suffix":" GB"},
+      {"kind":"rect","x":122,"y":29,"w":112,"h":21,"r":5,"stroke":2,"tone":"muted"},
+      {"kind":"rect","x":126,"y":33,"w":{"bind":"vram","scale":6.5},"h":13,"r":2,"fill":true},
+      {"kind":"line","x":126,"y":55,"x2":126,"y2":62,"tone":"muted"},
+      {"kind":"line","x":152,"y":55,"x2":152,"y2":59,"tone":"muted"},
+      {"kind":"line","x":178,"y":55,"x2":178,"y2":62,"tone":"muted"},
+      {"kind":"line","x":204,"y":55,"x2":204,"y2":59,"tone":"muted"},
+      {"kind":"line","x":230,"y":55,"x2":230,"y2":62,"tone":"muted"}
+    ]},
+    {"kind":"group","x":274,"y":128,"nodes":[
+      {"kind":"rect","x":0,"y":0,"w":248,"h":80,"r":10,"stroke":2,"tone":"muted"},
+      {"kind":"text","x":14,"y":11,"w":108,"size":18,"bind":"powerLabel"},
+      {"kind":"text","x":14,"y":37,"w":108,"size":28,"bind":"power","suffix":" W"},
+      {"kind":"bars","x":122,"y":14,"w":112,"h":47,"min":80,"max":250,"bind":"watts"},
+      {"kind":"line","x":122,"y":65,"x2":232,"y2":65,"tone":"muted"}
+    ]}
+  ]
+}
