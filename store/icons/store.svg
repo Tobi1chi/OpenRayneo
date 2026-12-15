@@ -1,25 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
- <defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#094972"/><stop offset=".46" stop-color="#0b234b"/><stop offset="1" stop-color="#150e37"/></linearGradient>
-  <linearGradient id="green" x1=".12" y1="0" x2=".72" y2="1"><stop stop-color="#bafff0"/><stop offset=".38" stop-color="#3aefd1"/><stop offset="1" stop-color="#008eac"/></linearGradient>
-  <linearGradient id="blue" x1=".08" y1="0" x2=".92" y2="1"><stop stop-color="#69f3ff"/><stop offset="1" stop-color="#246aff"/></linearGradient>
-  <linearGradient id="violet" x1="0" y1="0" x2=".84" y2="1"><stop stop-color="#264cef"/><stop offset="1" stop-color="#bf70ff"/></linearGradient>
-  <linearGradient id="curve" x1=".6" y1=".04" x2=".5" y2="1"><stop stop-color="#06a3af"/><stop offset="1" stop-color="#08348c"/></linearGradient>
-  <clipPath id="tile"><rect x="27" y="27" width="94" height="202" rx="25"/></clipPath>
- </defs>
- <path fill="url(#bg)" d="M128 0C63 0 46 0 24 17Q0 35 0 86V170Q0 221 24 239C46 256 63 256 128 256S210 256 232 239Q256 221 256 170V86Q256 35 232 17C210 0 193 0 128 0Z"/>
- <g clip-path="url(#tile)">
-  <path fill="url(#green)" d="M27 27H121V229H27Z"/>
-  <path fill="#02bdb9" d="M27 141L55 92L82 114L121 44V229H27Z"/>
-  <path fill="url(#curve)" d="M27 181L58 128L84 149L121 83V229H27Z"/>
-  <path fill="#59dcf5" opacity=".32" d="M27 207L61 168L88 186L121 135V229H27Z"/>
-  <path stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round" d="M20 193L58 128L84 149L129 69"/>
- </g>
- <rect x="133" y="27" width="96" height="90" rx="24" fill="url(#blue)"/>
- <g fill="white"><rect x="152" y="75" width="14" height="22" rx="6" opacity=".68"/><rect x="174" y="62" width="14" height="35" rx="6" opacity=".86"/><rect x="196" y="47" width="14" height="50" rx="6"/></g>
- <rect x="133" y="129" width="96" height="100" rx="24" fill="url(#violet)"/>
- <path fill="#632bd2" opacity=".4" d="M134 204L188 150L227 182V206Q227 229 203 229H156Q134 229 134 204Z"/>
- <path fill="white" d="M184 146C189 168 193 173 216 179C193 184 189 191 184 213C179 191 174 184 152 179C174 173 179 168 184 146Z"/>
- <rect x="148" y="147" width="12" height="12" rx="3" fill="#9efaff"/>
- <rect x="205" y="201" width="10" height="10" rx="3" fill="#ffcdff"/>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2=".25" y2="1">
+      <stop stop-color="#ffffff"/><stop offset="1" stop-color="#f1f4ff"/>
+    </linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="66" y1="9" x2="40" y2="87">
+      <stop stop-color="#79e2e3"/><stop offset=".32" stop-color="#429cfb"/>
+      <stop offset=".68" stop-color="#4455ed"/><stop offset="1" stop-color="#5329c7"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#paper)" d="M128 0C63 0 46 0 24 17Q0 35 0 86V170Q0 221 24 239C46 256 63 256 128 256S210 256 232 239Q256 221 256 170V86Q256 35 232 17C210 0 193 0 128 0Z"/>
+  <g fill="url(#ink)" transform="translate(14.78 27) scale(2.22)">
+    <path d="M10 31Q10 13 26 13H41Q49 13 49 21V61Q49 72 38 72H36C31 72 29 76 24 80C19 84 10 89 10 80Z"/>
+    <path d="M57 21Q57 13 65 13H75Q92 13 92 30V34Q92 40 86 40H63Q57 40 57 34Z"/>
+    <rect x="57" y="48" width="35" height="24" rx="7"/>
+    <path d="M22 30L35 42L22 54" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="6.5"/>
+  </g>
 </svg>

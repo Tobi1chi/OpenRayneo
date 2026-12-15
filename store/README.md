@@ -1,6 +1,6 @@
 # OpenRayneo UI · RayNeo Park 上架材料
 
-适用版本为 `io.github.tobi1chi.openrayneoui` 的 `0.5.3+9`。中英文文案、开发者故事和隐私政策均为待确认草稿。商店语言与程序界面语言分开，当前手机界面为中文。配对只需要相机，显示版没有麦克风权限。
+适用版本为 `io.github.tobi1chi.openrayneoui` 的 `0.5.4+10`。中英文文案、开发者故事和隐私政策均为待确认草稿。商店语言与程序界面语言分开，当前手机界面为中文。配对只需要相机，显示版没有麦克风权限。
 
 导出以 [官方 AI Skill](https://open.rayneo.cn/portal/samples/index.html) 中 `@rayneo/rapp-skills@1.0.0` 的 `rayneo-export`、`rayneo-ops` 和 `export.schema.json` 为准。[开放平台上架指南](https://open.rayneo.cn/portal/guide/index.html) 的部分示例使用子目录和中文分类，官方 Skill 明确要求扁平目录，英文包分类写 `Efficiency Tools`。手动提交时按平台表单选对应类别。
 
@@ -29,7 +29,7 @@ uv run store/export.py check
 
 ## 图标和配图
 
-`icons/store.svg` 和 `icons/linear.svg` 使用折线图、柱状图和星芒组成的三栏仪表板图形。对应 PNG 分别为 256×256 商店图和 60×60 透明白线入口图。正式签名前应将内置图标设为 `res/app_icon.png`，与 `store/icons/linear.png` 完全相同，工程 `manifest.json` 的 `icon` 指向该 PNG。商店彩图只随导出包提供。
+`icons/store.svg` 和 `icons/linear.svg` 沿用定稿 E1 的对话气泡、指令符与双面板构图，黑白母版见 `icons/mark.svg`。对应 PNG 分别为 256×256 商店图和 60×60 透明白线入口图。当前内置图标为 `res/app_icon.png`，与 `store/icons/linear.png` 完全相同，工程 `manifest.json` 的 `icon` 指向该 PNG。商店彩图只随导出包提供。
 
 按[预览复现步骤](preview-source/README.md)执行 `bash store/preview-source/capture.sh`，用官方 capture 导出完整 540×220 RGBA 合成帧，放入 `store/preview-frames/zh/` 和 `store/preview-frames/en/`，按顺序使用 `window.png`（猫与窗外的蘑菇云）、`monitor.png`（四框显卡监视面板）和 `build.png`（任务进度）。三张图均为 Agent 提供的示例内容，监视面板没有摄像或环境识别功能。不使用旧 HTML、手机截图或黑底 RGB 图片代替。以下命令用官方 fuse 脚本为效率工具匹配 `utility-tools` 场景，在 `store/detail/{zh,en}/` 生成 676×420 PNG。
 
