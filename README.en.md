@@ -1,6 +1,6 @@
 # OpenRayneo
 
-[简体中文](README.md) · [Agent Skill](skills/openrayneo-display/) · [Legacy companion apps](Legacy/README.en.md)
+[简体中文](README.md) · [Agent Skill](https://github.com/Tobi1chi/OpenRayneo/tree/main/skills/openrayneo-display) · [Legacy companion apps](Legacy/README.en.md)
 
 An Agent can draw on RayNeo iO glasses while you keep working. The phone runs an rApp built with the RayNeo SDK. A local gateway holds the cards, forwards data changes and restores the current view after pairing. The display works without a microphone or a model API key.
 

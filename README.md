@@ -1,6 +1,6 @@
 # OpenRayneo
 
-[English](README.en.md) · [画图教程](skills/openrayneo-display/references/drawing.md) · [动画教程](skills/openrayneo-display/references/animation.md) · [旧版伴侣应用](Legacy/README.md)
+[English](README.en.md) · [Agent 展示 Skill](https://github.com/Tobi1chi/OpenRayneo/tree/main/skills/openrayneo-display) · [画图教程](skills/openrayneo-display/references/drawing.md) · [动画教程](skills/openrayneo-display/references/animation.md) · [旧版伴侣应用](Legacy/README.md)
 
 让 Agent 把任务进展、图表和动态图形直接显示在 RayNeo iO 眼镜上。手机运行雷鸟官方 SDK 构建的 rApp，电脑运行本地网关。你可以继续同 Agent 交谈，也可以转动眼镜旋钮切换卡片。显示链路无需模型密钥或麦克风。
 

@@ -4,6 +4,12 @@
 
 导出以 [官方 AI Skill](https://open.rayneo.cn/portal/samples/index.html) 中 `@rayneo/rapp-skills@1.0.0` 的 `rayneo-export`、`rayneo-ops` 和 `export.schema.json` 为准。[开放平台上架指南](https://open.rayneo.cn/portal/guide/index.html) 的部分示例使用子目录和中文分类，官方 Skill 明确要求扁平目录，英文包分类写 `Efficiency Tools`。手动提交时按平台表单选对应类别。
 
+## 审核接入资料
+
+[电脑端展示 Skill](https://github.com/Tobi1chi/OpenRayneo/tree/main/skills/openrayneo-display) · [网关部署说明](https://github.com/Tobi1chi/OpenRayneo#第一次使用)
+
+请将完整的 `openrayneo-display` 目录交给电脑端 Agent，保留脚本、示例及教程。链接供允许外链的资料栏使用，应用详情中仅写 Skill 名称。
+
 ## 需由发布者核实或提供
 
 - [ ] 在[开放平台](https://open.rayneo.cn/)个人中心确认 App 帐号认证已通过，核对注册主体、适用资质及备案信息、技术与应急联系人。在 Park 应用管理确认是否已登记同名、同包名应用，旧应用还需检查最新通过审核的版本和原公钥。

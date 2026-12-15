@@ -8,7 +8,7 @@
     "developerName": "{{DEVELOPER_NAME}}",
     "categoryName": "效率工具",
     "introduction": "让 Agent 把插画、监视面板和任务进度送到眼前。",
-    "detailIntroduction": "电脑上的 Agent 可以主动推送自定义卡片。转动眼镜旋钮，从猫与窗外蘑菇云的插画切到四框显卡监视面板，再看构建进度。手机可预览当前卡片。图中内容是示例，面板数据由 Agent 提供。无需语音输入。\n\n请先在电脑上运行 OpenRayneo 显示网关并接入已授权的 Agent。使用已登录雷鸟 AI 眼镜 App 的手机连接兼容的 RayNeo iO 眼镜，在同一可信局域网内扫码配对，并保持镜端应用运行。手机界面为中文，无需另建 OpenRayneo 账号。",
+    "detailIntroduction": "电脑上的 Agent 可以主动推送自定义卡片。转动眼镜旋钮，从猫与窗外蘑菇云的插画切到四框显卡监视面板，再看构建进度。手机可预览当前卡片。图中内容是示例，面板数据由 Agent 提供。无需语音输入。\n\n请先在电脑上运行 OpenRayneo 显示网关，将配套的 openrayneo-display Skill 安装到已授权的 Agent 中。使用已登录雷鸟 AI 眼镜 App 的手机连接兼容的 RayNeo iO 眼镜，在同一可信局域网内扫码配对，并保持镜端应用运行。手机界面为中文，无需另建 OpenRayneo 账号。",
     "versionCode": 10,
     "versionName": "0.5.4",
     "updateDescription": "支持多张任务卡独立刷新、旋钮切换和手机预览。",
