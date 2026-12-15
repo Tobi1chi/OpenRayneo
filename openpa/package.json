@@ -1,0 +1,5 @@
+{
+  "name":"openrayneo-pa-bridge","version":"0.3.0","private":true,"type":"module",
+  "main":"./bridge.mjs","exports":"./bridge.mjs",
+  "dsh":{"bundle":{"patch":"./cordis.patch.yml"}}
+}

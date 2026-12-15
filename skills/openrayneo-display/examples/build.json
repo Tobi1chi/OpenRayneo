@@ -1,0 +1,7 @@
+{
+  "id": "build",
+  "title": "手机界面改版",
+  "template": "status",
+  "version": 1,
+  "data": {"title":"手机界面改版","stage":"开发包已验签","detail":"本机回归通过 · 等待真机确认","step":1}
+}

@@ -2,4 +2,4 @@
 *.pdf binary
 
 # The architecture viewer is exported by arch-grower.
-.arch/dashboard.html linguist-generated=true -whitespace
+Legacy/.arch/dashboard.html linguist-generated=true -whitespace

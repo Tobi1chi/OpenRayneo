@@ -1,0 +1,13 @@
+interface:
+  display_name: OpenRayneo Display
+  short_description: 在雷鸟眼镜上绘图、播放图层动画、复用布局并独立更新多张卡片
+  default_prompt: 用 $openrayneo-display 把当前任务进度显示在我的眼镜上。
+  icon_small: ./assets/icon.svg
+  icon_large: ./assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "paths": {
+      "rapp": [
+        "./node_modules/@rayneo/rapp-pack/api/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.ts",
+    "build/generated/R.ts",
+    "node_modules/@rayneo/rapp-pack/api/standard.d.ts"
+  ]
+}

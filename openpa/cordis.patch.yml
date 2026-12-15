@@ -1,0 +1,3 @@
+- insert:
+    - id: openrayneo-pa-bridge
+      name: './bridge.mjs'

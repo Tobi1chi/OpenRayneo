@@ -1,0 +1,15 @@
+{
+  "name":"instrument","version":1,
+  "fields":{"level":"number","samples":"series","state":"string"},
+  "nodes":[
+    {"kind":"arc","x":112,"y":114,"r":78,"start":135,"sweep":270,"tone":"muted","stroke":4},
+    {"kind":"arc","x":112,"y":114,"r":78,"start":135,"sweep":{"bind":"level","scale":2.7},"stroke":6},
+    {"kind":"text","x":58,"y":98,"w":108,"size":28,"align":"center","bind":"level","suffix":"%"},
+    {"kind":"group","x":224,"y":34,"nodes":[
+      {"kind":"text","x":0,"y":0,"w":270,"bind":"state","size":22},
+      {"kind":"plot","x":0,"y":48,"w":274,"h":98,"min":0,"max":100,"bind":"samples"},
+      {"kind":"line","x":0,"y":148,"x2":274,"y2":148,"tone":"muted"},
+      {"kind":"circle","x":272,"y":12,"r":6,"fill":true,"when":{"bind":"state","equals":"完成"}}
+    ]}
+  ]
+}

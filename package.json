@@ -1,0 +1,25 @@
+{
+  "name": "io.github.tobi1chi.openrayneoui",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "scripts": {
+    "resources": "rapp resources",
+    "lint": "rapp lint",
+    "check": "rapp check",
+    "build": "rapp build --output build/OpenRayneo.rpk",
+    "build:release": "rapp build --mode release",
+    "dev": "rapp dev",
+    "gateway": "node gateway/server.mjs",
+    "test": "node --test gateway/test.mjs",
+    "voice": "node gateway/launch.mjs"
+  },
+  "devDependencies": {
+    "@rayneo/rapp-pack": "1.0.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "ws": "^8.23.2"
+  }
+}

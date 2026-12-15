@@ -1,0 +1,7 @@
+{
+  "id": "connection",
+  "title": "显示链路",
+  "template": "status",
+  "version": 1,
+  "data": {"title":"显示链路","stage":"显示网关已启动","detail":"语音服务关闭 · 独立配对","step":1}
+}

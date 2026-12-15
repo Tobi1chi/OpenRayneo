@@ -1,0 +1,9 @@
+{
+  "type":"ui.mount","id":"bench","title":"召回实验 · 评测中",
+  "blocks":[
+    {"kind":"metric","label":"已处理","bind":"samples"},
+    {"kind":"progress","bind":"pct"}
+  ],
+  "data":{"samples":"384 / 600","pct":64},
+  "actions":[{"id":"detail","label":"查看详情"},{"id":"later","label":"稍后"}]
+}

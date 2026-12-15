@@ -1,0 +1,40 @@
+# Local builds, package dependencies and generated QR codes
+node_modules/
+/build/
+/dist/
+*.rpk
+/card.png
+/dashboard.png
+
+# SDK state, generated development Skill and machine-specific MCP settings
+/.rapp/
+/.agents/skills/rapp-development/
+/.claude/skills/rapp-development/
+/.codex/config.toml
+/.cursor/mcp.json
+/.mcp.json
+
+# Signing profiles, local credentials and environment variables
+/signing.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+developer-public.spki.der
+.env
+.env.*
+!.env.example
+
+# Local gateway runtime
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+
+# Local store submission bundles and tooling
+/export/
+/产出/
+/store/.tools/

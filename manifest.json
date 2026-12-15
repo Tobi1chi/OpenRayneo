@@ -1,0 +1,12 @@
+{
+  "package": "io.github.tobi1chi.openrayneoui",
+  "version": "0.5.3+9",
+  "name": "@string/app_name",
+  "lang": "system",
+  "icon": "res/app_icon.svg",
+  "permissions": ["camera"],
+  "scenes": {
+    "glasses": "always",
+    "phone": "flexible"
+  }
+}

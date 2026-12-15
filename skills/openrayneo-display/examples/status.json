@@ -1,0 +1,13 @@
+{
+  "name": "status",
+  "version": 1,
+  "fields": {"title":"string","stage":"string","detail":"string","step":"number"},
+  "nodes": [
+    {"kind":"text","x":22,"y":14,"w":490,"size":26,"bind":"title"},
+    {"kind":"line","x":24,"y":65,"x2":508,"y2":65,"tone":"muted"},
+    {"kind":"line","x":24,"y":65,"x2":{"bind":"step","scale":242,"offset":24},"y2":65,"stroke":4},
+    {"kind":"circle","x":{"bind":"step","scale":242,"offset":24},"y":65,"r":6,"fill":true},
+    {"kind":"text","x":22,"y":91,"w":490,"size":26,"bind":"stage"},
+    {"kind":"text","x":22,"y":152,"w":490,"size":22,"bind":"detail"}
+  ]
+}

@@ -1,0 +1,1 @@
+{"type":"ui.mount","id":"recallDetail","title":"召回实验 · 详情","blocks":[{"kind":"gauge","bind":"gpu","label":"GPU 使用率"},{"kind":"histogram","bind":"ms","label":"延迟 ms"},{"kind":"text","bind":"note"}],"data":{"gpu":82,"ms":[34,37,52,41,49,39,32,35,42,36],"note":"当前阶段 · 向量召回与重排"},"actions":[{"id":"back","label":"返回概览"},{"id":"hide","label":"收起"}]}
