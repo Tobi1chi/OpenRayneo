@@ -38,3 +38,6 @@ __pycache__/
 /export/
 /产出/
 /store/.tools/
+
+# Official RayNeo workflow installed by @rayneo/rapp-skills
+/.agents/skills/rayneo-*/

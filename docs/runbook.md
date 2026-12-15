@@ -12,6 +12,7 @@
 ```sh
 npm ci
 npx --no-install rapp agent setup --client codex
+npx --yes @rayneo/rapp-skills@1.0.0 install . --client codex
 npm run lint -- --json
 npm run check
 npm run build
@@ -32,3 +33,9 @@ uv run --isolated sh -c 'node gateway/display-test.mjs && node gateway/demo-test
 1. 从平台核对账号资质、包名和现有公钥。已有登记时使用对应的发行私钥。初次发行才在本机终端运行 `npx --no-install rapp signing init --type app-release`，按官方提示设置并备份口令与私钥。只向指定平台提供 developer-public.spki.der 公钥。
 2. 确认商店图标和透明入口图标，按官方 rayneo-ops 要求将入口图标写入包内，核对版本号、权限和网络声明。商店导出工具使用 @rayneo/rapp-skills 1.0.0，按 rayneo-export 规则准备中英文材料。
 3. 运行 `npm run build:release` 并检查命令报告的签名用途、包名及版本。开发包与发行包分开保存。确认真实渲染图、开发者资料、隐私政策及用户协议后再提交。平台审核结果以后台状态为准。
+
+## 验证范围
+
+- 0.4.0 在 RayNeo iO 实机验证了扫码、无语音主动更新、详情、返回与撤卡。
+- 0.5.1 验证同模板多卡、增量回执和在线旋钮双向切换。0.5.2 验证原生图层播放和重新下发循环模板。
+- 0.5.3 首页精简版通过静态检查、构建和开发验签。上架前复验冷启动、连接恢复、扫码拒绝、旋钮校准、手机退后台、眼镜隐藏与退出。以最终签名版本复验。官方预览导出与真实硬件结果分开保存。
