@@ -8,11 +8,11 @@
       "apps": [
         {
           "packageName": "io.github.tobi1chi.openrayneoui",
-          "appName": "OpenRayneo UI",
+          "appName": "RayneoGenUI",
           "icon": "icon_override.png",
           "categoryName": "效率工具",
-          "versionCode": 10,
-          "versionName": "0.5.4"
+          "versionCode": 11,
+          "versionName": "0.5.5"
         }
       ]
     }

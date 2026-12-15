@@ -1,4 +1,4 @@
-# OpenRayneo
+# RayneoGenUI · OpenRayneo
 
 [English](README.en.md) · [Agent 展示 Skill](https://github.com/Tobi1chi/OpenRayneo/tree/main/skills/openrayneo-display) · [画图教程](skills/openrayneo-display/references/drawing.md) · [动画教程](skills/openrayneo-display/references/animation.md) · [旧版伴侣应用](Legacy/README.md)
 
@@ -14,10 +14,10 @@
    npm ci
    npm run check
    npm run build
-   npx --no-install rapp verify build/OpenRayneo.rpk --json
+   npx --no-install rapp verify build/RayneoGenUI.rpk --json
    ```
 
-2. 在雷鸟 AI 的开发工具中导入 `build/OpenRayneo.rpk`，打开应用。初次启动镜端保持空白。
+2. 在雷鸟 AI 的开发工具中导入 `build/RayneoGenUI.rpk`，打开应用。初次启动镜端保持空白。
 3. 在电脑执行 `npm run gateway`。多网卡时在命令后加 `--` 和实际的私网 IPv4。手机首页选择「扫码连接」，核对地址与证书。配对完成后镜端显示「等待 Agent 推送」。
 4. 在另一终端把本次启动的控制密钥注入环境变量 `OPENRAYNEO_KEY`。不要把密钥、二维码或含凭据的截图发送给模型。运行下面的例子，或让同机 Agent 使用 [展示 Skill](skills/openrayneo-display/SKILL.md)。
 

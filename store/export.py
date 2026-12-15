@@ -87,7 +87,7 @@ if (metadata.signingPurpose !== 'application') throw Error('需要 app-release �
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "fuse", "export"), default="check", nargs="?")
-    parser.add_argument("--rpk", type=Path, default=PROJECT / "build/signed" / f"{PROJECT.name}.rpk")
+    parser.add_argument("--rpk", type=Path, default=PROJECT / "build/signed" / "RayneoGenUI.rpk")
     args = parser.parse_args()
     schema_path = SKILLS / "rayneo-export/references/export.schema.json"
     if not schema_path.exists():

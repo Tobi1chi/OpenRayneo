@@ -1,6 +1,6 @@
 {
   "package": "io.github.tobi1chi.openrayneoui",
-  "version": "0.5.4+10",
+  "version": "0.5.5+11",
   "name": "@string/app_name",
   "lang": "system",
   "icon": "res/app_icon.png",

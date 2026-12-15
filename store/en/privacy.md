@@ -1,8 +1,8 @@
-**OpenRayneo UI Privacy Notice**
+**RayneoGenUI Privacy Notice**
 
 Last Updated: {{UPDATE_DATE}}
 
-This Privacy Notice explains how {{DEVELOPER_NAME}} ("we", "us" or "our") collects, uses, shares and protects personal data when you use OpenRayneo UI (the "Service"), and how you can exercise your privacy rights.
+This Privacy Notice explains how {{DEVELOPER_NAME}} ("we", "us" or "our") collects, uses, shares and protects personal data when you use RayneoGenUI (the "Service"), and how you can exercise your privacy rights.
 
 This Notice applies to personal data processed by us in connection with the Service. Where applicable, the platform through which you access the Service may process your personal data separately under its own privacy notice.
 

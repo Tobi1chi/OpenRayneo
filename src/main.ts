@@ -85,7 +85,7 @@ let templates = new Templates();
 type Choice = Action & { epoch: number; turn?: boolean };
 const lines = state<Line[]>([]),
   buttons = state<Choice>([]),
-  title = state("OpenRayneo"),
+  title = state("RayneoGenUI"),
   status = state(""),
   info = state("让手机和电脑连接同一局域网，扫描电脑上的配对码。");
 let current: Card | undefined,

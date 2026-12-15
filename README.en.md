@@ -1,4 +1,4 @@
-# OpenRayneo
+# RayneoGenUI · OpenRayneo
 
 [简体中文](README.md) · [Agent Skill](https://github.com/Tobi1chi/OpenRayneo/tree/main/skills/openrayneo-display) · [Legacy companion apps](Legacy/README.en.md)
 
@@ -12,11 +12,11 @@ Connect the glasses to a compatible RayNeo AI host. Keep the phone and computer 
 npm ci
 npm run check
 npm run build
-npx --no-install rapp verify build/OpenRayneo.rpk --json
+npx --no-install rapp verify build/RayneoGenUI.rpk --json
 npm run gateway
 ```
 
-Import the development package from `build/OpenRayneo.rpk` in RayNeo DevTool. Open the rApp, scan the gateway QR code and verify the address and certificate. In another terminal, securely supply the gateway's session key through `OPENRAYNEO_KEY`. Keep the QR code and key private.
+Import the development package from `build/RayneoGenUI.rpk` in RayNeo DevTool. Open the rApp, scan the gateway QR code and verify the address and certificate. In another terminal, securely supply the gateway's session key through `OPENRAYNEO_KEY`. Keep the QR code and key private.
 
 ```sh
 cd skills/openrayneo-display

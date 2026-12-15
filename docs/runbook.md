@@ -16,7 +16,7 @@ npx --yes @rayneo/rapp-skills@1.0.0 install . --client codex
 npm run lint -- --json
 npm run check
 npm run build
-npx --no-install rapp verify build/OpenRayneo.rpk --json
+npx --no-install rapp verify build/RayneoGenUI.rpk --json
 npm test
 ```
 

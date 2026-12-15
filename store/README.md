@@ -1,6 +1,6 @@
-# OpenRayneo UI · RayNeo Park 上架材料
+# RayneoGenUI · RayNeo Park 上架材料
 
-适用版本为 `io.github.tobi1chi.openrayneoui` 的 `0.5.4+10`。中英文文案、开发者故事和隐私政策均为待确认草稿。商店语言与程序界面语言分开，当前手机界面为中文。配对只需要相机，显示版没有麦克风权限。
+适用版本为 `io.github.tobi1chi.openrayneoui` 的 `0.5.5+11`。中英文文案、开发者故事和隐私政策均为待确认草稿。商店语言与程序界面语言分开，当前手机界面为中文。配对只需要相机，显示版没有麦克风权限。
 
 导出以 [官方 AI Skill](https://open.rayneo.cn/portal/samples/index.html) 中 `@rayneo/rapp-skills@1.0.0` 的 `rayneo-export`、`rayneo-ops` 和 `export.schema.json` 为准。[开放平台上架指南](https://open.rayneo.cn/portal/guide/index.html) 的部分示例使用子目录和中文分类，官方 Skill 明确要求扁平目录，英文包分类写 `Efficiency Tools`。手动提交时按平台表单选对应类别。
 
@@ -52,7 +52,7 @@ npx --no-install rapp signing init --type app-release
 npm run build:release
 ```
 
-将真实主体名和公开联系方式分别设为本地环境变量 `STORE_DEVELOPER_NAME` 和 `STORE_CONTACT`。本机还需提供 `trash` 命令清理暂存目录。默认使用项目根目录的 `developer-public.spki.der` 和 `build/signed/<工程目录名>.rpk`，可用 `--rpk` 指定实际正式包。脚本调用本工程的 SDK 验证签名与公钥、签名用途、包名版本和内置图标。
+将真实主体名和公开联系方式分别设为本地环境变量 `STORE_DEVELOPER_NAME` 和 `STORE_CONTACT`。本机还需提供 `trash` 命令清理暂存目录。默认使用项目根目录的 `developer-public.spki.der` 和 `build/signed/RayneoGenUI.rpk`，可用 `--rpk` 指定实际正式包。脚本调用本工程的 SDK 验证签名与公钥、签名用途、包名版本和内置图标。
 
 ```sh
 uv run store/export.py check
