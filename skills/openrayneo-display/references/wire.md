@@ -22,7 +22,7 @@ update 只发变更字段，seq 严格递增。后台卡片不抢占前台。foc
 
 ## 自定义画面
 
-布局文件为 name、version（正整数）、fields、nodes。fields 声明最多 64 个绑定，类型为 string（最多 160 个 UTF-16 单元）、number（绝对值 ≤ 10 亿）、series（2–96 个同范围数字）。present 传 id、title（1–48 单元）、template、version、data。标识符为字母开头的英文字母、数字、下划线和连字符，最长 48，避开原型属性名。布局消息上限 32768 UTF-16 单元，其他卡片消息上限 8192。只发声明式数据，拒绝脚本和任意工具调用。
+布局文件为 name、version（正整数）、fields、nodes。fields 声明最多 64 个绑定，类型为 string（最多 160 个 UTF-16 单元）、number（绝对值 ≤ 10 亿）、series（2–96 个同范围数字）。present 传 id、title（1–48 单元）、template、version、data。标识符为字母开头的英文字母、数字、下划线和连字符，最长 48，避开原型属性名。布局消息上限 32768 UTF-16 单元，其他卡片消息上限 8192。可选 [本地表达式脚本](local.md)。不能执行任意 JS 或调用工具。
 
 画布 540×220，安全区 x 16–523、y 8–211，纯黑底单绿光，按数组顺序叠画。没有固定标题或按钮。每个节点都有 kind、x、y。坐标、宽高、半径和角度可以是数字或 {"bind":"step","scale":242,"offset":24}，按字段乘系数再加偏移，默认系数 1、偏移 0。可选 tone 为 normal、muted、faint，stroke 为 2–12，when 如 {"bind":"stage","equals":"完成"}。最多 128 节点、6 层、1024 绘制预算，plot/bars 计 96，arc 76，path 64，text 8，其余 1。
 

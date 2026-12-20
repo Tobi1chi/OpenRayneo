@@ -1,0 +1,386 @@
+{
+  "name": "headInstant",
+  "version": 1,
+  "fields": {
+    "gain": "number",
+    "pitch": "number",
+    "bank": "number",
+    "turn": "number",
+    "stage": "number",
+    "y": "number",
+    "trim": "number",
+    "zeroP": "number",
+    "zeroB": "number",
+    "init": "number",
+    "smoothP": "number",
+    "smoothB": "number",
+    "yaw": "number"
+  },
+  "script": {
+    "imu": [
+      "accelerometer",
+      "gyroscope"
+    ],
+    "fps": 24,
+    "set": {
+      "init": [
+        "max",
+        "init",
+        "$aValid"
+      ],
+      "zeroP": [
+        "choose",
+        "init",
+        "zeroP",
+        [
+          "choose",
+          "$aValid",
+          [
+            "mul",
+            57.29578,
+            [
+              "atan2",
+              "$ay",
+              [
+                "sqrt",
+                [
+                  "add",
+                  [
+                    "mul",
+                    "$ax",
+                    "$ax"
+                  ],
+                  [
+                    "mul",
+                    "$az",
+                    "$az"
+                  ]
+                ]
+              ]
+            ]
+          ],
+          0
+        ]
+      ],
+      "zeroB": [
+        "choose",
+        "init",
+        "zeroB",
+        [
+          "choose",
+          "$aValid",
+          [
+            "mul",
+            57.29578,
+            [
+              "atan2",
+              "$az",
+              "$ax"
+            ]
+          ],
+          0
+        ]
+      ],
+      "smoothP": [
+        "choose",
+        [
+          "mul",
+          "init",
+          "$aValid"
+        ],
+        [
+          "mix",
+          "smoothP",
+          [
+            "sub",
+            [
+              "mul",
+              57.29578,
+              [
+                "atan2",
+                "$ay",
+                [
+                  "sqrt",
+                  [
+                    "add",
+                    [
+                      "mul",
+                      "$ax",
+                      "$ax"
+                    ],
+                    [
+                      "mul",
+                      "$az",
+                      "$az"
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            "zeroP"
+          ],
+          0.48
+        ],
+        "smoothP"
+      ],
+      "smoothB": [
+        "choose",
+        [
+          "mul",
+          "init",
+          "$aValid"
+        ],
+        [
+          "mix",
+          "smoothB",
+          [
+            "sub",
+            [
+              "mul",
+              57.29578,
+              [
+                "atan2",
+                "$az",
+                "$ax"
+              ]
+            ],
+            "zeroB"
+          ],
+          0.48
+        ],
+        "smoothB"
+      ],
+      "stage": [
+        "mul",
+        3,
+        "$aValid"
+      ],
+      "pitch": [
+        "round",
+        "smoothP"
+      ],
+      "bank": [
+        "sub",
+        0,
+        "smoothB"
+      ],
+      "yaw": [
+        "sub",
+        "yaw",
+        [
+          "mul",
+          57.29578,
+          [
+            "mul",
+            "$gx",
+            "$dt"
+          ]
+        ]
+      ],
+      "turn": [
+        "round",
+        "yaw"
+      ],
+      "y": [
+        "clamp",
+        [
+          "add",
+          [
+            "mul",
+            "gain",
+            "smoothP"
+          ],
+          "trim"
+        ],
+        -82,
+        82
+      ]
+    },
+    "emit": {
+      "channel": "headPose",
+      "hz": 8,
+      "when": [
+        "mul",
+        "$aValid",
+        "$gValid"
+      ],
+      "values": {
+        "pitch": "smoothP",
+        "roll": "smoothB",
+        "yaw": "yaw",
+        "displayY": "y"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "kind": "text",
+      "x": 20,
+      "y": 12,
+      "size": 20,
+      "w": 120,
+      "text": "LOCAL"
+    },
+    {
+      "kind": "text",
+      "x": 400,
+      "y": 12,
+      "size": 20,
+      "w": 118,
+      "align": "right",
+      "text": "IMU"
+    },
+    {
+      "kind": "text",
+      "x": 20,
+      "y": 93,
+      "w": 500,
+      "align": "center",
+      "text": "请在手机启用 IMU 或等待数据",
+      "when": {
+        "bind": "stage",
+        "equals": 0
+      }
+    },
+    {
+      "kind": "group",
+      "x": 270,
+      "y": 110,
+      "when": {
+        "bind": "stage",
+        "equals": 3
+      },
+      "nodes": [
+        {
+          "kind": "group",
+          "x": 0,
+          "y": 0,
+          "rotate": {
+            "bind": "bank"
+          },
+          "nodes": [
+            {
+              "kind": "group",
+              "x": 0,
+              "y": {
+                "bind": "y"
+              },
+              "nodes": [
+                {
+                  "kind": "line",
+                  "x": -163,
+                  "y": 0,
+                  "x2": -30,
+                  "y2": 0,
+                  "stroke": 3
+                },
+                {
+                  "kind": "line",
+                  "x": 30,
+                  "y": 0,
+                  "x2": 163,
+                  "y2": 0,
+                  "stroke": 3
+                },
+                {
+                  "kind": "path",
+                  "x": 0,
+                  "y": 0,
+                  "points": [
+                    -80,
+                    -35,
+                    -80,
+                    -42,
+                    -30,
+                    -42
+                  ],
+                  "tone": "muted"
+                },
+                {
+                  "kind": "path",
+                  "x": 0,
+                  "y": 0,
+                  "points": [
+                    30,
+                    -42,
+                    80,
+                    -42,
+                    80,
+                    -35
+                  ],
+                  "tone": "muted"
+                },
+                {
+                  "kind": "path",
+                  "x": 0,
+                  "y": 0,
+                  "points": [
+                    -80,
+                    35,
+                    -80,
+                    42,
+                    -30,
+                    42
+                  ],
+                  "tone": "muted"
+                },
+                {
+                  "kind": "path",
+                  "x": 0,
+                  "y": 0,
+                  "points": [
+                    30,
+                    42,
+                    80,
+                    42,
+                    80,
+                    35
+                  ],
+                  "tone": "muted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "path",
+          "x": 0,
+          "y": 0,
+          "points": [
+            -28,
+            0,
+            -12,
+            0,
+            0,
+            9,
+            12,
+            0,
+            28,
+            0
+          ],
+          "stroke": 3
+        },
+        {
+          "kind": "text",
+          "x": -76,
+          "y": -99,
+          "size": 24,
+          "w": 152,
+          "align": "center",
+          "prefix": "REL ",
+          "bind": "turn"
+        },
+        {
+          "kind": "text",
+          "x": -76,
+          "y": 72,
+          "size": 22,
+          "w": 152,
+          "align": "center",
+          "prefix": "P ",
+          "bind": "pitch"
+        }
+      ]
+    }
+  ]
+}

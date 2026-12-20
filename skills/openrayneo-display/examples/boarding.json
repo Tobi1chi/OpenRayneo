@@ -1,0 +1,753 @@
+{
+  "name": "skyPassB12",
+  "version": 1,
+  "fields": {
+    "flight": "string",
+    "origin": "string",
+    "dest": "string",
+    "fromCity": "string",
+    "toCity": "string",
+    "boarding": "string",
+    "departure": "string",
+    "seat": "string",
+    "group": "string",
+    "status": "string",
+    "plane": "number"
+  },
+  "nodes": [
+    {
+      "kind": "line",
+      "x": 22,
+      "y": 33,
+      "x2": 32,
+      "y2": 15,
+      "stroke": 4,
+      "tone": "normal"
+    },
+    {
+      "kind": "line",
+      "x": 30,
+      "y": 33,
+      "x2": 40,
+      "y2": 15,
+      "stroke": 4,
+      "tone": "normal"
+    },
+    {
+      "kind": "line",
+      "x": 38,
+      "y": 33,
+      "x2": 48,
+      "y2": 15,
+      "stroke": 4,
+      "tone": "normal"
+    },
+    {
+      "kind": "text",
+      "x": 57,
+      "y": 10,
+      "w": 100,
+      "size": 22,
+      "tone": "normal",
+      "align": "left",
+      "bind": "flight"
+    },
+    {
+      "kind": "text",
+      "x": 155,
+      "y": 12,
+      "w": 114,
+      "size": 18,
+      "tone": "muted",
+      "align": "center",
+      "text": "商务舱"
+    },
+    {
+      "kind": "text",
+      "x": 267,
+      "y": 12,
+      "w": 88,
+      "size": 18,
+      "tone": "muted",
+      "align": "right",
+      "text": "DEMO"
+    },
+    {
+      "kind": "line",
+      "x": 21,
+      "y": 43,
+      "x2": 353,
+      "y2": 43,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "text",
+      "x": 20,
+      "y": 54,
+      "w": 106,
+      "size": 28,
+      "tone": "normal",
+      "align": "center",
+      "bind": "origin"
+    },
+    {
+      "kind": "text",
+      "x": 20,
+      "y": 88,
+      "w": 106,
+      "size": 20,
+      "tone": "muted",
+      "align": "center",
+      "bind": "fromCity"
+    },
+    {
+      "kind": "text",
+      "x": 249,
+      "y": 54,
+      "w": 106,
+      "size": 28,
+      "tone": "normal",
+      "align": "center",
+      "bind": "dest"
+    },
+    {
+      "kind": "text",
+      "x": 249,
+      "y": 88,
+      "w": 106,
+      "size": 20,
+      "tone": "muted",
+      "align": "center",
+      "bind": "toCity"
+    },
+    {
+      "kind": "line",
+      "x": 124,
+      "y": 74,
+      "x2": 130,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 138,
+      "y": 74,
+      "x2": 144,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 152,
+      "y": 74,
+      "x2": 158,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 166,
+      "y": 74,
+      "x2": 172,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 180,
+      "y": 74,
+      "x2": 186,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 194,
+      "y": 74,
+      "x2": 200,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 208,
+      "y": 74,
+      "x2": 214,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 222,
+      "y": 74,
+      "x2": 228,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 236,
+      "y": 74,
+      "x2": 242,
+      "y2": 74,
+      "stroke": 2,
+      "tone": "faint"
+    },
+    {
+      "kind": "line",
+      "x": 21,
+      "y": 123,
+      "x2": 353,
+      "y2": 123,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "text",
+      "x": 19,
+      "y": 136,
+      "w": 94,
+      "size": 18,
+      "tone": "muted",
+      "align": "center",
+      "text": "登机"
+    },
+    {
+      "kind": "text",
+      "x": 19,
+      "y": 164,
+      "w": 94,
+      "size": 24,
+      "tone": "normal",
+      "align": "center",
+      "bind": "boarding"
+    },
+    {
+      "kind": "text",
+      "x": 115,
+      "y": 136,
+      "w": 94,
+      "size": 18,
+      "tone": "muted",
+      "align": "center",
+      "text": "起飞"
+    },
+    {
+      "kind": "text",
+      "x": 115,
+      "y": 164,
+      "w": 94,
+      "size": 24,
+      "tone": "normal",
+      "align": "center",
+      "bind": "departure"
+    },
+    {
+      "kind": "text",
+      "x": 209,
+      "y": 136,
+      "w": 74,
+      "size": 18,
+      "tone": "muted",
+      "align": "center",
+      "text": "座位"
+    },
+    {
+      "kind": "text",
+      "x": 209,
+      "y": 164,
+      "w": 74,
+      "size": 24,
+      "tone": "normal",
+      "align": "center",
+      "bind": "seat"
+    },
+    {
+      "kind": "text",
+      "x": 286,
+      "y": 136,
+      "w": 66,
+      "size": 18,
+      "tone": "muted",
+      "align": "center",
+      "text": "组别"
+    },
+    {
+      "kind": "text",
+      "x": 286,
+      "y": 164,
+      "w": 66,
+      "size": 24,
+      "tone": "normal",
+      "align": "center",
+      "bind": "group"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 13,
+      "x2": 366,
+      "y2": 18,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 26,
+      "x2": 366,
+      "y2": 31,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 39,
+      "x2": 366,
+      "y2": 44,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 52,
+      "x2": 366,
+      "y2": 57,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 65,
+      "x2": 366,
+      "y2": 70,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 78,
+      "x2": 366,
+      "y2": 83,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 91,
+      "x2": 366,
+      "y2": 96,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 104,
+      "x2": 366,
+      "y2": 109,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 117,
+      "x2": 366,
+      "y2": 122,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 130,
+      "x2": 366,
+      "y2": 135,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 143,
+      "x2": 366,
+      "y2": 148,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 156,
+      "x2": 366,
+      "y2": 161,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 169,
+      "x2": 366,
+      "y2": 174,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 182,
+      "x2": 366,
+      "y2": 187,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 195,
+      "x2": 366,
+      "y2": 200,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 366,
+      "y": 208,
+      "x2": 366,
+      "y2": 213,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "rect",
+      "x": 381,
+      "y": 11,
+      "w": 140,
+      "h": 195,
+      "r": 13,
+      "tone": "muted",
+      "stroke": 2
+    },
+    {
+      "kind": "text",
+      "x": 386,
+      "y": 20,
+      "w": 130,
+      "size": 20,
+      "tone": "normal",
+      "align": "center",
+      "text": "登机口"
+    },
+    {
+      "kind": "path",
+      "x": 398,
+      "y": 60,
+      "points": [
+        0,
+        0,
+        20,
+        0,
+        26,
+        6,
+        26,
+        18,
+        20,
+        24,
+        0,
+        24,
+        20,
+        24,
+        27,
+        31,
+        27,
+        45,
+        21,
+        51,
+        0,
+        51,
+        0,
+        0
+      ],
+      "stroke": 5,
+      "tone": "normal"
+    },
+    {
+      "kind": "path",
+      "x": 438,
+      "y": 60,
+      "points": [
+        0,
+        9,
+        10,
+        0,
+        10,
+        51
+      ],
+      "stroke": 5,
+      "tone": "normal"
+    },
+    {
+      "kind": "line",
+      "x": 437,
+      "y": 111,
+      "x2": 459,
+      "y2": 111,
+      "stroke": 5,
+      "tone": "normal"
+    },
+    {
+      "kind": "path",
+      "x": 472,
+      "y": 60,
+      "points": [
+        0,
+        9,
+        0,
+        6,
+        6,
+        0,
+        22,
+        0,
+        28,
+        6,
+        28,
+        18,
+        0,
+        46,
+        0,
+        51,
+        29,
+        51
+      ],
+      "stroke": 5,
+      "tone": "normal"
+    },
+    {
+      "kind": "line",
+      "x": 396,
+      "y": 131,
+      "x2": 505,
+      "y2": 131,
+      "stroke": 2,
+      "tone": "muted"
+    },
+    {
+      "kind": "text",
+      "x": 388,
+      "y": 141,
+      "w": 126,
+      "size": 22,
+      "tone": "normal",
+      "align": "center",
+      "bind": "status"
+    },
+    {
+      "kind": "line",
+      "x": 403,
+      "y": 179.5,
+      "x2": 403,
+      "y2": 186.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 411,
+      "y": 177.0,
+      "x2": 411,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 419,
+      "y": 174.5,
+      "x2": 419,
+      "y2": 191.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 427,
+      "y": 177.0,
+      "x2": 427,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 435,
+      "y": 179.5,
+      "x2": 435,
+      "y2": 186.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 443,
+      "y": 177.0,
+      "x2": 443,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 451,
+      "y": 174.5,
+      "x2": 451,
+      "y2": 191.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 459,
+      "y": 177.0,
+      "x2": 459,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 467,
+      "y": 179.5,
+      "x2": 467,
+      "y2": 186.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 475,
+      "y": 177.0,
+      "x2": 475,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 483,
+      "y": 174.5,
+      "x2": 483,
+      "y2": 191.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 491,
+      "y": 177.0,
+      "x2": 491,
+      "y2": 189.0,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "line",
+      "x": 499,
+      "y": 179.5,
+      "x2": 499,
+      "y2": 186.5,
+      "stroke": 3,
+      "tone": "muted"
+    },
+    {
+      "kind": "path",
+      "x": {
+        "bind": "plane"
+      },
+      "y": 74,
+      "points": [
+        -14,
+        -6,
+        -10,
+        -6,
+        -6,
+        -2,
+        1,
+        -2,
+        -4,
+        -14,
+        0,
+        -14,
+        8,
+        -2,
+        15,
+        -2,
+        18,
+        0,
+        15,
+        2,
+        8,
+        2,
+        0,
+        14,
+        -4,
+        14,
+        1,
+        2,
+        -6,
+        2,
+        -10,
+        6,
+        -14,
+        6,
+        -12,
+        0,
+        -14,
+        -6
+      ],
+      "stroke": 2,
+      "tone": "normal"
+    }
+  ],
+  "script": {
+    "fps": 12,
+    "set": {
+      "plane": [
+        "round",
+        [
+          "add",
+          143,
+          [
+            "mul",
+            79,
+            [
+              "mod",
+              [
+                "mul",
+                0.16,
+                "$time"
+              ],
+              1
+            ]
+          ]
+        ]
+      ]
+    }
+  }
+}

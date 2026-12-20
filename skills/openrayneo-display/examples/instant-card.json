@@ -1,0 +1,21 @@
+{
+  "id": "head",
+  "template": "headInstant",
+  "version": 1,
+  "title": "本地姿态 · 相对航向",
+  "data": {
+    "gain": 4.2,
+    "trim": 0,
+    "stage": 0,
+    "pitch": 0,
+    "bank": 0,
+    "turn": 0,
+    "y": 0,
+    "zeroP": 0,
+    "zeroB": 0,
+    "init": 0,
+    "smoothP": 0,
+    "smoothB": 0,
+    "yaw": 0
+  }
+}

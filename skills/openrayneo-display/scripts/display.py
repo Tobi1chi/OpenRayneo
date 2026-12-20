@@ -1,5 +1,6 @@
 """Local OpenRayneo controller. Python 3.10+, stdlib only."""
 import argparse, json, os, sys
+from urllib.parse import urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError
 
@@ -11,6 +12,9 @@ def run():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
+    signals = sub.add_parser("signals")
+    signals.add_argument("after", type=int, nargs="?", default=0)
+    signals.add_argument("--channel", default="")
     sub.add_parser("events").add_argument("after", type=int)
     for name in ("mount","define","present"):
         sub.add_parser(name).add_argument("file", nargs="?", default="-")
@@ -28,6 +32,8 @@ def run():
     path, payload = "ui", None
     if a.cmd == "status":
         path = "status"
+    elif a.cmd == "signals":
+        path = "signals?" + urlencode({"after": a.after, "channel": a.channel})
     elif a.cmd == "events":
         path = "events?after=" + str(a.after)
     elif a.cmd in ("mount","define","present"):

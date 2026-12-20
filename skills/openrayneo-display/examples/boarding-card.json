@@ -1,0 +1,19 @@
+{
+  "id": "boarding",
+  "title": "商务舱登机牌 · 模拟行程 · B12",
+  "template": "skyPassB12",
+  "version": 1,
+  "data": {
+    "flight": "OR 718",
+    "origin": "PVG",
+    "dest": "HND",
+    "fromCity": "上海浦东",
+    "toCity": "东京羽田",
+    "boarding": "14:20",
+    "departure": "15:00",
+    "seat": "06A",
+    "group": "01",
+    "status": "正在登机",
+    "plane": 132
+  }
+}
